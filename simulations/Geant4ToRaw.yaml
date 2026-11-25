@@ -4,6 +4,13 @@
 #   restManager --c Geant4ToRaw.yaml --i Run00001_Po210_sample_AlphaCAMM.root
 # (output R00001_RAW_Po210_sample_AlphaCAMM.root).
 # The observables of the Geant4 truth (g4Ana) are kept in the analysis tree (used by CompareSim.yaml).
+# Drift: in the uniform driftField of the medium (default), or in the field of the CST map with
+# --set drift=fieldMap (the drift response computed by DriftResponse.yaml, AlphaCAMM_drift.root in the launch
+# directory, or --set driftResponse=<file>).
+
+parameters:
+  drift: "uniform"                     # uniform or fieldMap
+  driftResponse: "AlphaCAMM_drift.root"
 
 manager:
   class: "TRestManager"
@@ -61,10 +68,16 @@ manager:
           entering: true
     geant4ToHits:
       class: "TRestGeant4ToDetectorHitsProcess"
-    eDiff:                             # electrons on the readout plane at their arrival time (drift velocity
-      class: "TRestDetectorHitsDriftProcess"   # of the medium at driftField; legacy value 33.4 mm/us)
+    eDiff:                             # electrons on the readout plane at their arrival time
+      select: "${PARAM:drift}"
       maxHits: 2000
       fluctuations: "fano"
+      cases:
+        uniform:                       # drift velocity and diffusion of the medium at driftField (legacy
+          class: "TRestDetectorHitsDriftProcess"   # value 33.4 mm/us)
+        fieldMap:                      # survival, displacement and time from the drift response in the CST
+          class: "TRestDetectorHitsDriftResponseProcess"   # field (hits out of its grid removed)
+          responseFile: "${PARAM:driftResponse}"
     smear:
       class: "TRestDetectorHitsSmearingProcess"
       energyReference: 6 keV

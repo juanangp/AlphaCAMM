@@ -1,0 +1,56 @@
+# Drift response of AlphaCAMM in the electric field computed by CST (special simulations: the field of the
+# real setup, with its field shapers, instead of the uniform driftField of Geant4ToRaw.yaml). restGarfield
+# drifts electrons (Garfield++ AvalancheMC, the transport table of the gas) from a grid of start points in
+# the gas to the boundary plane above the readout and writes AlphaCAMM_drift.root, used by Geant4ToRaw.yaml
+# with --set drift=fieldMap. From the directory of the outputs (the parent of this repository):
+#   curl -L -o ArIso.root https://github.com/rest-for-physics-toolkit/rest-common-transport/releases/download/v1.0/ArIso.root
+#   restGarfield AlphaCAMM/simulations/DriftResponse.yaml --set fieldMap=<path>/AlphaCAMMefield.txt \
+#       --jobs 32 2>&1 | tee drift.log
+# (--jobs: processes sharing the start points; restGarfield prints the time per electron at the end)
+# The field map (ASCII export of CST, 171 MB) is not in the repository. It is in the detector frame (readout
+# plane at z = 0, cathode at z = 90 mm, centred in x and y): no offset. It covers the gas cylinder (r < 188
+# mm); its nodes out of the gas have the field 0 and stop the electrons, as a wall.
+# The medium file must be local (restGarfield opens it as a medium file, not as a URL): the same ArIso.root as
+# Geant4ToRaw.yaml. The grid of start points covers the readout channels (256 + 256 strips of 0.96 mm, about
+# +-123 mm) plus `margin`; out of it the field pushes the electrons outwards, away from the readout, and the
+# drift response process removes the hits. A coarser grid for a first test: --set "stepXY=20 mm"
+# --set "stepZ=30 mm" --set electrons=50.
+
+parameters:
+  fieldMap: "AlphaCAMMefield.txt"
+  stepXY: 1.92 mm                      # largest spacing of the start points along x and y (2 strips)
+  stepZ: 5 mm                          # largest spacing along z
+  electrons: 1000                      # electrons drifted from each start point
+
+# The readout of Geant4ToRaw.yaml (restGarfield reads it from the `readouts` file: this one)
+readoutManager:
+  class: "TRestDetectorReadoutManager"
+  readouts:
+    - inputFileName: "https://github.com/rest-for-physics-toolkit/rest-common-readouts/releases/download/v1.0/AlphaCAMM.root"
+      instanceName: "AlphaCAMM_Readout"
+      decodingName: "nominal_decoding"
+
+transportManager:
+  class: "TRestDetectorTransportManager"
+
+  # The gas of Geant4ToRaw.yaml: its transport table (10 V/cm to 3 kV/cm) at the conditions of the detector
+  medium:
+    class: "TRestDetectorMedium"
+    name: "Ar99_iC4H10_1"
+    mediumFile: "ArIso.root"
+    state: "gas"
+    components: {Ar: 99, iC4H10: 1}
+    pressure: 1 bar
+    temperature: 293.15
+
+  drift:
+    fieldMap: "${PARAM:fieldMap}"
+    fieldMapOffset: [0 mm, 0 mm, 0 mm]
+    readouts: "AlphaCAMM/simulations/DriftResponse.yaml"   # relative to the launch directory
+    boundary: 1 mm                     # end of the drift, above the mesh (the amplification starts there)
+    zRange: [0 mm, 90 mm]              # x and y: the readout channels plus margin
+    margin: 5 mm
+    gridStep: ["${PARAM:stepXY}", "${PARAM:stepXY}", "${PARAM:stepZ}"]
+    electrons: "${PARAM:electrons}"
+    stepSize: 1 mm
+    responseFile: "AlphaCAMM_drift.root"

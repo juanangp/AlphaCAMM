@@ -16,6 +16,7 @@ of REST-for-Physics. It replaces the rml files of [TREX-DM/AlphaCAMM](https://gi
 | `geometry/currentSample.xml`, `currentSample_placement.xml` | Symbolic links to the files of the sample simulated (see Samples). |
 | `simulations/Simulation.yaml` | restG4 simulation: single decay of `--set isotope=...` (e.g. Po210) at `--set source=...` (where it decays). |
 | `simulations/Geant4ToRaw.yaml` | From the Geant4 events to raw signals, as the data (diffusion, shaping, electronics, noise). |
+| `simulations/DriftResponse.yaml` | restGarfield: drift response in the electric field of the CST model (`--set drift=fieldMap` of `Geant4ToRaw.yaml`). |
 | `analysis/Analysis.yaml` | Alpha track analysis (track linearization and line analysis) of raw signals: data or simulation. |
 | `analysis/DAQViewer.yaml` | Event display of the data files of femclient (restDAQ). |
 | `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data). |
@@ -44,6 +45,30 @@ restG4 AlphaCAMM/simulations/Simulation.yaml 2>&1 | tee sim.log          # Run00
 restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample_AlphaCAMM.root \
     2>&1 | tee raw.log                                                    # R00001_RAW_Po210_sample_AlphaCAMM.root
 ```
+
+The drift of `Geant4ToRaw.yaml` is in the uniform `driftField` of the medium (140 V/cm). With the field of
+the CST model of the setup (field shapers included; the map, an ASCII export of 171 MB in the detector frame,
+is not in the repository), its drift response is computed once with restGarfield (Garfield++ AvalancheMC
+from a grid of start points in the gas to 1 mm above the readout) and used with `--set drift=fieldMap`:
+
+```bash
+curl -L -o ArIso.root https://github.com/rest-for-physics-toolkit/rest-common-transport/releases/download/v1.0/ArIso.root
+restGarfield AlphaCAMM/simulations/DriftResponse.yaml --set fieldMap=<path>/AlphaCAMMefield.txt \
+    --jobs 32 2>&1 | tee drift.log                                        # AlphaCAMM_drift.root
+restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample_AlphaCAMM.root \
+    --set drift=fieldMap 2>&1 | tee raw_fieldmap.log
+```
+
+The output has the same name as with the uniform drift (rename the other one first). The start points cover
+the readout channels plus a margin of 5 mm, at most `stepXY` (1.92 mm, 2 strips) apart in x and y and `stepZ`
+(5 mm) in z, with `electrons` (1000) each: about 135 x 135 x 19 points, shared by the `--jobs` processes
+(restGarfield prints the time per electron at the end, to plan another grid). These parameters of `DriftResponse.yaml`
+set the time of restGarfield; a coarse grid for a first test: `--set "stepXY=20 mm" --set "stepZ=30 mm"
+--set electrons=50`. restGarfield prints the ranges and nodes of the grid; an existing `AlphaCAMM_drift.root`
+is not computed again (delete it). What the field does to the electrons (survival, distortion of the arrival on the
+readout, drift time and spread, by start point): `restRoot` and
+`REST_Garfield_DrawDriftResponse("AlphaCAMM_drift.root")` (the layer at the cathode; a second argument, e.g.
+45, for another z).
 
 Analysis and plots, the same for the simulation and the data (the files of femclient):
 
