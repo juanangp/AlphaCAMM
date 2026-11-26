@@ -47,13 +47,14 @@ restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample
 ```
 
 The drift of `Geant4ToRaw.yaml` is in the uniform `driftField` of the medium (140 V/cm). With the field of
-the CST model of the setup (field shapers included; the map, an ASCII export of 171 MB in the detector frame,
-is not in the repository), its drift response is computed once with restGarfield (Garfield++ AvalancheMC
-from a grid of start points in the gas to 1 mm above the readout) and used with `--set drift=fieldMap`:
+the CST model of the setup with its field shaper (the map `AlphaCAMMFSefield.txt`, an ASCII export of 171 MB
+in the detector frame, is not in the repository), its drift response is computed once with restGarfield
+(Garfield++ AvalancheMC from a grid of start points in the gas to 1 mm above the readout) and used with
+`--set drift=fieldMap`:
 
 ```bash
 curl -L -o ArIso.root https://github.com/rest-for-physics-toolkit/rest-common-transport/releases/download/v1.0/ArIso.root
-restGarfield AlphaCAMM/simulations/DriftResponse.yaml --set fieldMap=<path>/AlphaCAMMefield.txt \
+restGarfield AlphaCAMM/simulations/DriftResponse.yaml --set fieldMap=<path>/AlphaCAMMFSefield.txt \
     --jobs 32 2>&1 | tee drift.log                                        # AlphaCAMM_drift.root
 restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample_AlphaCAMM.root \
     --set drift=fieldMap 2>&1 | tee raw_fieldmap.log
@@ -69,6 +70,14 @@ is not computed again (delete it). What the field does to the electrons (surviva
 readout, drift time and spread, by start point): `restRoot` and
 `REST_Garfield_DrawDriftResponse("AlphaCAMM_drift.root")` (the layer at the cathode; a second argument, e.g.
 45, for another z).
+
+The map has 139.5 V/cm along the axis (the uniform drift: 140 V/cm, so the same `recoDriftVelocity`); the
+conductors of the field shaper (rings at z = 30 and 60 mm, r = 174-183 mm) have the field 0 and stop the
+electrons. Compared event by event with the uniform drift (Rn222 in the gas, median by the true radius of
+the alpha start), the field pushes the reconstructed start outwards: +0.1 mm at r < 40 mm, +0.7 mm at 40-80,
++2 mm at 80-100, +3.7 mm at 100-120; the charge reaches the readout (+-123 mm) whole below r = 110 mm, 96 %
+at 110-120 mm, 81 % at 120-130 and 55 % above 140 (events with signal: 5649 of 6693); tracks about 1 mm
+longer. Without the field shaper (an earlier CST model, 195 V/cm) the shifts were about twice these.
 
 Analysis and plots, the same for the simulation and the data (the files of femclient):
 
