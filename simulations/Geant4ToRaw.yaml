@@ -69,15 +69,15 @@ manager:
     geant4ToHits:
       class: "TRestGeant4ToDetectorHitsProcess"
     eDiff:                             # electrons on the readout plane at their arrival time
+      class: "TRestDetectorHitsDriftProcess"
       select: "${PARAM:drift}"
       maxHits: 2000
       fluctuations: "fano"
       cases:
         uniform:                       # drift velocity and diffusion of the medium at driftField (legacy
-          class: "TRestDetectorHitsDriftProcess"   # value 33.4 mm/us)
+          responseFile: ""             # value 33.4 mm/us)
         fieldMap:                      # survival, displacement and time from the drift response in the CST
-          class: "TRestDetectorHitsDriftResponseProcess"   # field (hits out of its grid removed)
-          responseFile: "${PARAM:driftResponse}"
+          responseFile: "${PARAM:driftResponse}"   # field (hits out of its grid removed)
     smear:
       class: "TRestDetectorHitsSmearingProcess"
       energyReference: 6 keV
