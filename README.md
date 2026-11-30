@@ -17,7 +17,11 @@ of REST-for-Physics. It replaces the rml files of [TREX-DM/AlphaCAMM](https://gi
 | `simulations/Simulation.yaml` | restG4 simulation: single decay of `--set isotope=...` (e.g. Po210) at `--set source=...` (where it decays). |
 | `simulations/Geant4ToRaw.yaml` | From the Geant4 events to raw signals, as the data (diffusion, shaping, electronics, noise). |
 | `simulations/DriftResponse.yaml` | restGarfield: drift response in the electric field of the CST model (`--set drift=fieldMap` of `Geant4ToRaw.yaml`). |
-| `analysis/Analysis.yaml` | Alpha track analysis (track linearization and line analysis) of raw signals: data or simulation. |
+| `simulations/AmplificationResponse.yaml` | restGarfield: amplification response in the CST field map of a unit cell of the microbulk (`--set amplification=fieldMap` of `Geant4ToRaw.yaml`). |
+| `analysis/Analysis.yaml` | Alpha track analysis (track linearization and line analysis) of raw signals: data (`--set input=femdaq`, default) or simulation (`--set input=simulation`). |
+| `analysis/DataChain.sh` | Analysis of the data run by run: every file with `Analysis.yaml`, a dataset per run and the summary (see Data chain). |
+| `analysis/datasets/DataSet.yaml` | Dataset of a run (`TRestDataSet`): the observables of the line analysis. |
+| `analysis/datasets/DataChainSummary.C` | Summary of the runs: alphas of each direction, rates, spectra, origins, rate in time. |
 | `analysis/DAQViewer.yaml` | Event display of the data files of femclient (restDAQ). |
 | `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data). |
 | `analysis/plots/CompareSim.yaml` | Reconstructed tracks of a simulation compared with the Geant4 truth. |
@@ -49,7 +53,7 @@ restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample
 The drift of `Geant4ToRaw.yaml` is in the uniform `driftField` of the medium (140 V/cm). With the field of
 the CST model of the setup with its field shaper (the map `AlphaCAMMFSefield.txt`, an ASCII export of 171 MB
 in the detector frame, is not in the repository), its drift response is computed once with restGarfield
-(Garfield++ AvalancheMC from a grid of start points in the gas to 1 mm above the readout) and used with
+(Garfield++ AvalancheMC from a grid of start points in the gas to 0.1 mm above the readout) and used with
 `--set drift=fieldMap`:
 
 ```bash
@@ -79,19 +83,55 @@ the alpha start), the field pushes the reconstructed start outwards: +0.1 mm at 
 at 110-120 mm, 81 % at 120-130 and 55 % above 140 (events with signal: 5649 of 6693); tracks about 1 mm
 longer. Without the field shaper (an earlier CST model, 195 V/cm) the shifts were about twice these.
 
-Analysis and plots, the same for the simulation and the data (the files of femclient):
+The amplification of `Geant4ToRaw.yaml` is the resolution of the data (smearing, 20 % FWHM at 6 keV). With the
+CST field map of a unit cell of the microbulk (the exports `<maps>_E_fine.txt`, `<maps>_D_fine.txt` of the
+kapton and `<maps>_E_coarse.txt`, not in the repository), its amplification response is computed once with
+restGarfield (Garfield++ AvalancheMicroscopic of electrons started at random over the cell 0.1 mm above the
+mesh, the boundary of the drift response) and used with `--set amplification=fieldMap`: each electron
+reaches the anode with the transparency of the mesh and is multiplied by an avalanche size of the response
+(gain and its fluctuations instead of the resolution), and is delayed by its time to the anode:
+
+```bash
+restGarfield AlphaCAMM/simulations/AmplificationResponse.yaml --set maps=<path>/pixel_mesh320 \
+    --jobs 64 2>&1 | tee amplification.log                                # AlphaCAMM_amplification.root
+restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample_AlphaCAMM.root \
+    --set drift=fieldMap --set amplification=fieldMap 2>&1 | tee raw_fieldmap_amp.log
+```
+
+The only cell exported is that of the TREX-DM microbulk (the same geometry: 675 um period, 50 um gap) with the
+mesh at 320 V; with Penning transfer 0.3 and the start at 0.1 mm, 50000 avalanches (200 s with 64 jobs) give a
+transparency of 0.805 (the losses on the mesh), a mean gain of 2157 and theta 1.65. The map of the cell (10 x
+10 bins, 500 primaries each, applied in the pixel of each hit) has a transparency from 0.54-0.64 in the
+corners (the solid mesh around the holes) and 0.7-0.8 along the edges to 0.83-0.87 in the centre (+-0.02), and
+a gain flat within its statistics (rms of the factors of the bins 3.0 %, statistical 3.1 %). The energy of the
+hits is multiplied by the gain, so the `gain` of `signalToRaw` with the field map is 50 / (gain x
+transparency), to be computed again for another response. The operating voltage of AlphaCAMM needs its own
+export. With both field maps (Rn222 in the gas), the events with signal are those of the drift map alone
+(5649), the reconstructed energy of the alphas below r = 80 mm keeps its scale (within 0.1 %) and width (2.5
+%: at MeV the gain fluctuations are negligible, the width is that of the reconstruction), and the trigger is
+0.044 us later (the time from the boundary plane to the anode).
+
+Analysis and plots of the simulation and of the data (the FEMDAQ files of the DAQ):
 
 ```bash
 restManager --c AlphaCAMM/analysis/Analysis.yaml --i R00001_RAW_Po210_sample_AlphaCAMM.root \
-    2>&1 | tee ana.log                                                    # R00001_ANA_Po210_sample_AlphaCAMM.root
-restManager --c AlphaCAMM/analysis/Analysis.yaml --i "Run00012_<tag>_AlphaCAMM_background_*.root" \
-    2>&1 | tee ana_data.log                                               # data: all the subruns of a run
+    --set input=simulation 2>&1 | tee ana.log                       # R00001_ANA_Po210_sample_AlphaCAMM.root
+restManager --c AlphaCAMM/analysis/Analysis.yaml --i "Run00052_OpenLoopRings_AlphaCAMM_Background_*.root" \
+    2>&1 | tee ana_data.log          # data: R00052_<subrun>_ANA_OpenLoopRings_AlphaCAMM_Background.root
 restManager --c AlphaCAMM/analysis/plots/Plots.yaml --i R00001_ANA_Po210_sample_AlphaCAMM.root
 restManager --c AlphaCAMM/analysis/plots/CompareSim.yaml --i R00001_ANA_Po210_sample_AlphaCAMM.root   # simulation only
 ```
 
 The analysis copies the observables of its input to its analysis tree: those of the Geant4 truth of a
 simulation (`g4Ana_*`), compared with the reconstruction by `CompareSim.yaml`.
+
+The data are zero suppressed by the DAQ: each signal keeps only the points of its windows over threshold (a
+few points before and after them), the others are 0, and its baseline (~200-250 ADC, different for each
+channel) is not subtracted. With `input=femdaq` the analysis subtracts the first point of each signal (the
+baseline) from its other points (`TRestRawZeroSupressionToRawProcess`), recovers the saturated pulses and
+keeps the points over `threshold` (300 ADC, `--set threshold=...`). The simulation has whole signals with their
+baseline and noise: the analysis subtracts the baseline of each signal and keeps the points over its noise.
+Both continue with the same processes of the tracks.
 
 Tuned parameters, to be tuned together (a change of one needs the others again):
 
@@ -108,6 +148,40 @@ display; with `false` the files keep only the last event and are much smaller.
 
 Event display of the data, while it is taken or afterwards: `restRoot` and
 `REST_DAQViewer("AlphaCAMM/analysis/DAQViewer.yaml", "Run00012_..._000.root")`.
+
+## Data chain
+
+`analysis/DataChain.sh` analyses the data run by run (each run on its own: a background or a sample), from
+any folder, with the folder of the FEMDAQ files, the output folder and the number of files analysed at a time:
+
+```bash
+AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> 16 2>&1 | tee chain.log
+RUNS="49 51 52" AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> 16 2>&1 | tee chain.log    # some runs
+DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> 2>&1 | tee dryrun.log        # the commands
+```
+
+1. Every file `Run<run>_<tag>_AlphaCAMM_<type>_<subrun>.root` of the runs (by default all those of the data
+   folder) through `analysis/Analysis.yaml`, in `<output dir>/<run>`. A file is marked as done
+   (`<output>.done`) when its restManager ends without error and is skipped when the script is launched
+   again (delete the `.done` to analyse it again). The logs are in `<output dir>/logs`.
+2. A dataset per run, `<output dir>/datasets/Dataset_Run<run>.root` (`analysis/datasets/DataSet.yaml`), and
+   the summary of all the runs (`analysis/datasets/DataChainSummary.C`): the table in `logs/summary.log` and
+   `datasets/DataChainSummary.pdf`.
+
+`STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=200"` passes
+options to `Analysis.yaml`. The summary can be made again alone, in the folder of the datasets:
+
+```bash
+restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+' 2>&1 | tee summary.log
+```
+
+The alphas are the tracks of the line analysis with the cuts of `analysis/plots/Plots.yaml` (origin in r <
+100 mm, energy over 1000 ADC), split by `tckLineAna_Downwards`: downwards (the origin farther from the
+readout than the end, e.g. from the cathode or the sample on it) and upwards (towards the cathode, e.g. from
+the readout). For each run the table gives its files, start, hours, events, and the alphas of each direction
+with their rate per hour and its statistical error; the PDF has the rate of each run, the spectra of all the
+runs (rate per bin), the rate against time and a page per run (origins with the fiducial ring, energy,
+length, angle, length against energy).
 
 ## Sources
 
@@ -139,7 +213,8 @@ the output file name, is `<isotope>_<source>`:
 `-n` changes the number of events (`nEvents`, 10000 in the file), e.g.
 `restG4 Simulation.yaml --set isotope=Am241 --set source=calibration -n 100000 2>&1 | tee sim_Am241.log`. The
 same `--set` works in every executable (restManager, restGarfield...) for the parameters of its own YAML;
-`Geant4ToRaw.yaml` and `Analysis.yaml` read the file given with `--i`, so they need no `--set`:
+`Geant4ToRaw.yaml` reads the file given with `--i`, so it needs no `--set` (`Analysis.yaml` only
+`--set input=simulation`):
 
 ```bash
 restManager --c Geant4ToRaw.yaml --i Run00001_Am241_calibration_AlphaCAMM.root   # R00001_RAW_Am241_calibration_AlphaCAMM.root
@@ -245,5 +320,5 @@ a parameter used nowhere is an error.
 | alphacamm-analysis/plots/summary.rml | `analysis/plots/Plots.yaml` |
 | alphacamm-analysis/plots/trackVis.rml | the event viewers of rest-framework |
 | alphacamm-analysis/macros/CompareSim.C | `analysis/plots/CompareSim.yaml` |
-| alphacamm-analysis/rawToSignal.rml | not needed: femclient writes `TRestRawSignalEvent` files |
+| alphacamm-analysis/rawToSignal.rml | `analysis/Analysis.yaml` (`input=femdaq`: the FEMDAQ files read directly) |
 | Gas from the gas server (`TRestDetectorGas`) | `ArIso.root` of rest-common-transport (restGarfield), medium `Ar99_iC4H10_1` |

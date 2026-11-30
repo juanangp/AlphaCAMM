@@ -1,24 +1,43 @@
 # Reconstruction and analysis of the alpha tracks (legacy alphacamm-analysis/alphaAna.rml), from raw
-# signals: the data of femclient or a simulation (../simulations/Geant4ToRaw.yaml):
-#   restManager --c Analysis.yaml --i R00001_RAW_Po210_sample_AlphaCAMM.root   # R00001_ANA_..._AlphaCAMM.root
-#   restManager --c Analysis.yaml --i "Run00012_<tag>_AlphaCAMM_background_*.root"  # data, all the subruns
-# The observables of the input file (e.g. the Geant4 truth of a simulation) are copied to the analysis tree.
+# signals: the data of the DAQ or a simulation (../simulations/Geant4ToRaw.yaml):
+#   restManager --c Analysis.yaml --i Run00052_OpenLoopRings_AlphaCAMM_Background_001.root
+#   restManager --c Analysis.yaml --i "Run00052_OpenLoopRings_AlphaCAMM_Background_*.root"   # all the subruns
+#   restManager --c Analysis.yaml --i R00001_RAW_Po210_sample_AlphaCAMM.root --set input=simulation
+# input: the format of the input files:
+#   femdaq:     the FEMDAQ files of the DAQ, Run<run>_<tag>_AlphaCAMM_<type>_<subrun>.root (output
+#               R<run>_<subrun>_ANA_<tag>_AlphaCAMM_<type>.root);
+#   simulation: raw signals of ../simulations/Geant4ToRaw.yaml (output R<run>_ANA_<tag>_AlphaCAMM.root; the
+#               observables of the Geant4 truth are copied to the analysis tree).
+# The data are zero suppressed by the DAQ: each signal has the points of its windows over threshold (with some
+# points before and after), the others 0, and the baseline (~200-250 ADC, of each channel) is not subtracted.
+# zeroSuppression subtracts the first point of each signal (its baseline) from its points that are not 0, and
+# rawToSignal keeps the points over `threshold` (ADC). The simulation has whole signals with their baseline
+# and noise: rawToSignal subtracts the baseline of each signal and keeps the points over its noise.
 # Reconstruction: --set recoDriftVelocity=... --set intWindow=... (see signalToHits and timeProjection)
 parameters:
+  input: "femdaq"
   recoDriftVelocity: 16.5 mm/us
   intWindow: 80 ns
+  threshold: 300                       # ADC over the baseline, data only
 
 manager:
   class: "TRestManager"
   name: "manager"
 
   run:
+    select: "${PARAM:input}"
     class: "TRestRun"
-    inheritInputRun: true            # run number, tag... from the TRestRun of the input file
     runUser: "${ENV:USER}"
     inputFileName: ""
-    outputFileName: "R[runNumber]_ANA_[runTag]_[experimentName].root"
     entriesSaved: 0
+    cases:
+      femdaq:
+        experimentName: "AlphaCAMM"
+        inputFormat: "Run[runNumber]_[runTag]_[experimentName]_[runType]_[subRunNumber].root"
+        outputFileName: "R[runNumber]_[subRunNumber]_ANA_[runTag]_[experimentName]_[runType].root"
+      simulation:
+        inheritInputRun: true          # run number, tag... from the TRestRun of the input file
+        outputFileName: "R[runNumber]_ANA_[runTag]_[experimentName].root"
 
   readoutManager:
     class: "TRestDetectorReadoutManager"
@@ -27,55 +46,85 @@ manager:
         instanceName: "AlphaCAMM_Readout"
         decodingName: "nominal_decoding"
 
+  # The processes of the raw signals depend on the input (the cases below); those of the tracks are the same
+  # (written once, with the anchors &name, and repeated with *name)
   pipeline:
+    select: "${PARAM:input}"
     class: "TRestEventProcessManager"
     name: "pipeline"
     verbose: "info"
     eventsToProcess: 0
     outputEventStorage: true           # every event of the chain (signals, hits, tracks), for the event
-    inputEventStorage: false            # display; with the events of the input. false for both: only the
+    inputEventStorage: false           # display; with the events of the input. false for both: only the
                                        # tracks of the last process (smaller files)
-    rawToSignal:
-      class: "TRestRawToDetectorSignalProcess"
-      sampling: 40ns
-      triggerStarts: 0
-      gain: 1
-      threshold: 300
-      zeroSuppression: true
-      baselineRange: [1, 80]
-      integralRange: [81, 512]
-      pointsThreshold: 5
-      signalThreshold: 7
-      pointsOverThreshold: 7
-      observables:
-        - "NSignalsRejected"
-    signalToHits:
-      class: "TRestDetectorSignalToHitsProcess"
-      # timeProjection: effective drift velocity, not the one of the medium (21.7 mm/us at 140 V/cm,
-      # used by eDiff of the simulation):
-      # each strip gives hits along the whole shaped pulse (~0.7 us with shaperSin 200 ns, the shapingTime
-      # of Geant4ToRaw.yaml), a false Z extent of pulse * velocity that tilts the horizontal tracks. A lower
-      # velocity reduces it, but also the real Z of the vertical tracks: 16.5 mm/us tuned with
-      # CompareSim.yaml together with shapingTime 200 ns, the narrowest AngleDiff centred at 0 (to be tuned
-      # again if shapingTime changes). intWindow: a multiple of the sampling (40 ns) with
-      # intWindow * driftVelocity (the Z step of the hits, 80 ns * 16.5 mm/us = 1.3 mm) between the strip
-      # pitch (0.96 mm) and clusterDistance (3 mm)
-      method: "intWindow"
-      intWindow: "${PARAM:intWindow}"
-    timeProjection:
-      class: "TRestDetectorHitsTimeProjectionProcess"
-      driftVelocity: "${PARAM:recoDriftVelocity}"
-    hitsToTrack:
-      class: "TRestDetectorHitsToTrackProcess"
-      clusterDistance: 3mm             # larger than the Z step of the hits (intWindow * driftVelocity)
-    trackLinearization:
-      class: "TRestTrackLinearizationProcess"
-      maxNodes: 6
-      fixBoundaries: false
-    tckLineAna:
-      class: "TRestTrackLineAnalysisProcess"
-      projections: ["XZ", "YZ"]
-      lineAnaMethod: "default"
-      observables:
-        - "all"
-
+    cases:
+      simulation:
+        rawToSignal:
+          class: "TRestRawToDetectorSignalProcess"
+          sampling: 40ns
+          triggerStarts: 0
+          gain: 1
+          zeroSuppression: true
+          baselineRange: [1, 80]
+          integralRange: [81, 512]
+          pointsThreshold: 5
+          signalThreshold: 7
+          pointsOverThreshold: 7
+          observables:
+            - "NSignalsRejected"
+        signalToHits: &signalToHits
+          class: "TRestDetectorSignalToHitsProcess"
+          # timeProjection: effective drift velocity, not the one of the medium (21.7 mm/us at 140 V/cm,
+          # used by eDiff of the simulation): each strip gives hits along the whole shaped pulse (~0.7 us
+          # with shaperSin 200 ns, the shapingTime of Geant4ToRaw.yaml), a false Z extent of pulse * velocity
+          # that tilts the horizontal tracks. A lower velocity reduces it, but also the real Z of the
+          # vertical tracks: 16.5 mm/us tuned with CompareSim.yaml together with shapingTime 200 ns, the
+          # narrowest AngleDiff centred at 0 (to be tuned again if shapingTime changes). intWindow: a
+          # multiple of the sampling (40 ns) with intWindow * driftVelocity (the Z step of the hits, 80 ns *
+          # 16.5 mm/us = 1.3 mm) between the strip pitch (0.96 mm) and clusterDistance (3 mm)
+          method: "intWindow"
+          intWindow: "${PARAM:intWindow}"
+        timeProjection: &timeProjection
+          class: "TRestDetectorHitsTimeProjectionProcess"
+          driftVelocity: "${PARAM:recoDriftVelocity}"
+        hitsToTrack: &hitsToTrack
+          class: "TRestDetectorHitsToTrackProcess"
+          clusterDistance: 3mm         # larger than the Z step of the hits (intWindow * driftVelocity)
+        trackLinearization: &trackLinearization
+          class: "TRestTrackLinearizationProcess"
+          maxNodes: 6
+          fixBoundaries: false
+        tckLineAna: &tckLineAna
+          class: "TRestTrackLineAnalysisProcess"
+          projections: ["XZ", "YZ"]
+          lineAnaMethod: "default"
+          observables:
+            - "all"
+      femdaq:
+        daqToSignal:
+          class: "TRestRawFemDAQToSignalProcess"
+          useFeminosDaqRunInfo: true   # tag and type of the run from the configuration of the DAQ
+          setRunStartEndFromEvents: true
+        zeroSuppression:               # the baseline of each signal subtracted
+          class: "TRestRawZeroSupressionToRawProcess"
+        recoverSaturation:             # the alphas can saturate the electronics (4096 ADC)
+          class: "TRestRawSignalRecoverSaturationProcess"
+          minSaturationValue: 3500
+          baselineRange: [0, 511]
+          baselineOption: "robust"
+          nPointsFlat: 5
+          pointsOverThreshold: 7
+        rawToSignal:
+          class: "TRestRawToDetectorSignalProcess"
+          sampling: 40ns
+          triggerStarts: 0
+          gain: 1
+          zeroSuppression: false       # done by the DAQ: the points over threshold
+          threshold: "${PARAM:threshold}"
+          observables:
+            - "NSignalsRejected"
+        signalToHits: *signalToHits
+        timeProjection: *timeProjection
+        hitsToTrack: *hitsToTrack
+        trackLinearization: *trackLinearization
+        tckLineAna: *tckLineAna

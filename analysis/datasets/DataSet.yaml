@@ -1,0 +1,15 @@
+# Dataset (TRestDataSet) of a run of AlphaCAMM, from the outputs of ../Analysis.yaml (all its subruns): the
+# observables of the line analysis of the main track (tckLineAna) and of the raw signals, with the TRestRun of
+# each subrun (its start and end: the time of the run). The input of DataChainSummary.C (../DataChain.sh).
+# Generated with the macro, the output and the files given as arguments (with -e: without it ROOT takes the
+# call as a file name and does nothing):
+#   restRoot -l -b -q -e 'REST_GenerateDataSet("DataSet.yaml", "dataSet",
+#                        "Dataset_Run52.root", "R00052_*_ANA_*.root")'
+# All the events are kept, also those without a track (the alphas are selected by the summary, with the cuts
+# of ../plots/Plots.yaml).
+
+dataSet:
+  class: "TRestDataSet"
+  filePattern: "R*_ANA_*.root"  # replaced by the fourth argument of the macro
+  observables: ["tckLineAna_*", "rawToSignal_NSignalsRejected"]
+  outputFileName: "Dataset.root"  # replaced by the third argument of the macro

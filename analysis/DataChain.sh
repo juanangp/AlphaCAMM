@@ -1,0 +1,156 @@
+#!/bin/bash
+# Analysis of the data of AlphaCAMM (FEMDAQ files Run<run>_<tag>_AlphaCAMM_<type>_<subrun>.root, zero
+# suppressed by the DAQ), run by run, with the configurations of this repository:
+#   1. each file: Analysis.yaml (R<run>_<subrun>_ANA_<tag>_AlphaCAMM_<type>.root), in the folder of its run
+#      (<output dir>/<run>), several files at a time; a file already processed is skipped (a marker
+#      <output>.done is written when its restManager ends without error), so the script can be launched again
+#      after a stop;
+#   2. a dataset per run (datasets/DataSet.yaml, Dataset_Run<run>.root in <output dir>/datasets), then the
+#      summary of the runs (datasets/DataChainSummary.C: alphas from the cathode side and from the readout
+#      side, their rates, spectra, origins and rates in time; table in logs/summary.log,
+#      DataChainSummary.pdf).
+# Usage, from any folder (rest-for-physics-toolkit set up, e.g. source <install>/thisREST.sh):
+#   AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> [jobs]
+#   e.g. AlphaCAMM/analysis/DataChain.sh /data/alphacamm /scratch/alphacamm 16 2>&1 | tee chain.log
+# jobs: restManager processes at a time in step 1 (8 by default).
+# Environment variables (optional):
+#   RUNS: the runs, separated by spaces, e.g. "49 51 52". Default: all the runs of the data dir;
+#   STEP: all (default), files (step 1 only) or datasets (step 2 only);
+#   ANALYSIS_OPTIONS: options of Analysis.yaml, e.g. "--set threshold=200";
+#   DRY_RUN=1: the commands are written (with the folder where each one runs), not launched; nothing is
+#     created, and the files already processed (.done) are skipped as in a real launch.
+# Needs bash 4.3 or later (wait -n).
+
+dataDir=${1:?"Usage: DataChain.sh <data dir> <output dir> [jobs]"}
+outputDir=${2:?"Usage: DataChain.sh <data dir> <output dir> [jobs]"}
+jobs=${3:-8}
+step=${STEP:-all}
+dryRun=${DRY_RUN:-0}
+
+config=$(realpath "${BASH_SOURCE[0]%/*}")
+dataDir=$(realpath -m "$dataDir")
+outputDir=$(realpath -m "$outputDir")
+logs=$outputDir/logs
+
+# The files of AlphaCAMM of a run (the experiment in the name: the folder may have those of other detectors)
+filePattern="_*_AlphaCAMM_*_[0-9][0-9][0-9].root"
+
+# The runs: those given, or all those of the data dir (the number of Run<run>_..._AlphaCAMM_..._<subrun>.root)
+runs=$RUNS
+if [ -z "$runs" ]; then
+    for file in "$dataDir"/Run[0-9][0-9][0-9][0-9][0-9]$filePattern; do
+        [ -f "$file" ] || continue
+        base=${file##*/}
+        runs+=" $((10#${base:3:5}))"
+    done
+    runs=$(printf '%s\n' $runs | sort -n -u | tr '\n' ' ')
+fi
+if [ -z "$runs" ]; then
+    echo "No files Run<run>_..._AlphaCAMM_..._<subrun>.root in $dataDir"
+    exit 1
+fi
+echo "# Runs: $runs"
+
+if [ "$dryRun" = "1" ]; then
+    echo "# Dry run: the commands are not launched"
+else
+    mkdir -p "$logs" "$outputDir/datasets"
+    if ! restManager --version 2>&1 | grep -q "rest-for-physics-toolkit"; then
+        echo "restManager is not that of rest-for-physics-toolkit (source <install>/thisREST.sh)"
+        exit 1
+    fi
+fi
+
+# A command with its output to a log (and to the screen unless quiet), or written with DRY_RUN=1:
+#   execute <log> <quiet: 0 or 1> <command> [arguments]; returns the exit status of the command
+execute() {
+    local log=$1 quiet=$2
+    shift 2
+    if [ "$dryRun" = "1" ]; then
+        printf '%q ' "$@"
+        printf '2>&1 | tee %q\n' "$log"
+        return 0
+    fi
+    if [ "$quiet" = "1" ]; then
+        "$@" 2>&1 | tee "$log" >/dev/null
+    else
+        "$@" 2>&1 | tee "$log"
+    fi
+    return "${PIPESTATUS[0]}"
+}
+
+# Changes to a folder (written with DRY_RUN=1)
+changeTo() {
+    [ "$dryRun" = "1" ] && printf 'cd %q\n' "$1"
+    [ "$dryRun" = "1" ] || cd "$1"
+}
+
+# Step 1: a file of the DAQ through Analysis.yaml, in the folder of its run; the output of restManager only
+# to its log (several at a time), the screen says when each one starts and ends (follow one with tail -f
+# <log>)
+processFile() {
+    local file=$1 folder=$2
+    local base=${file##*/}
+    base=${base%.root}
+    # Run00052_OpenLoopRings_AlphaCAMM_Background_001: run 00052, subrun 001,
+    # OpenLoopRings_AlphaCAMM_Background
+    local run=${base:3:5}
+    local subrun=${base##*_}
+    local middle=${base:9}
+    middle=${middle%_*}
+    local ana=$folder/R${run}_${subrun}_ANA_${middle}.root
+    changeTo "$folder" || return 1
+    if [ ! -f "$ana.done" ]; then
+        [ "$dryRun" = "1" ] || echo "Start Analysis $base (log $logs/${base}_ANA.log)"
+        if execute "$logs/${base}_ANA.log" 1 restManager --c "$config/Analysis.yaml" --i "$file" \
+            $ANALYSIS_OPTIONS; then
+            [ "$dryRun" = "1" ] || [ ! -f "$ana" ] || touch "$ana.done"
+        else
+            echo "FAILED Analysis: $file (log $logs/${base}_ANA.log)"
+        fi
+    fi
+    [ "$dryRun" = "1" ] || echo "Done $base"
+}
+
+if [ "$step" = "all" ] || [ "$step" = "files" ]; then
+    running=0
+    for run in $runs; do
+        folder=$outputDir/$run
+        if [ "$dryRun" = "1" ]; then
+            printf 'mkdir -p %q\n' "$folder"
+        else
+            mkdir -p "$folder"
+        fi
+        printf -v run5 "%05d" "$run"
+        found=0
+        for file in "$dataDir"/Run"${run5}"$filePattern; do
+            [ -f "$file" ] || continue
+            found=1
+            if [ "$dryRun" = "1" ]; then
+                processFile "$file" "$folder"
+                continue
+            fi
+            processFile "$file" "$folder" &
+            running=$((running + 1))
+            if [ "$running" -ge "$jobs" ]; then
+                wait -n
+                running=$((running - 1))
+            fi
+        done
+        [ "$found" -eq 1 ] || echo "# No files of the run $run in $dataDir"
+    done
+    wait
+fi
+
+# Step 2: a dataset per run, then the summary of the runs
+if [ "$step" = "all" ] || [ "$step" = "datasets" ]; then
+    changeTo "$outputDir/datasets" || exit 1
+    for run in $runs; do
+        macro="REST_GenerateDataSet(\"$config/datasets/DataSet.yaml\", \"dataSet\","
+        macro+=" \"Dataset_Run$run.root\", \"$outputDir/$run/R*_ANA_*.root\")"
+        execute "$logs/dataset_Run$run.log" 0 restRoot -l -b -q -e "$macro"
+    done
+    # Summary of the runs: table and DataChainSummary.pdf (datasets/DataChainSummary.C)
+    execute "$logs/summary.log" 0 restRoot -l -b -q -e ".x $config/datasets/DataChainSummary.C+"
+    [ "$dryRun" = "1" ] || echo "Datasets and DataChainSummary.pdf in $outputDir/datasets"
+fi
