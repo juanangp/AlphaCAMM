@@ -11,14 +11,16 @@
 # The data are zero suppressed by the DAQ: each signal has the points of its windows over threshold (with some
 # points before and after), the others 0, and the baseline (~200-250 ADC, of each channel) is not subtracted.
 # zeroSuppression subtracts the first point of each signal (its baseline) from its points that are not 0, and
-# rawToSignal keeps the points over `threshold` (ADC). The simulation has whole signals with their baseline
-# and noise: rawToSignal subtracts the baseline of each signal and keeps the points over its noise.
+# rawToSignal keeps the points over `threshold` (ADC: 15, ~5 sigma of the noise of the baseline, ~3 ADC; the
+# whole pulse but its tail, cut by the DAQ ~50 ADC over the baseline). The simulation has whole signals with
+# their baseline and noise: rawToSignal subtracts the baseline of each signal and keeps the points over its
+# noise.
 # Reconstruction: --set recoDriftVelocity=... --set intWindow=... (see signalToHits and timeProjection)
 parameters:
   input: "femdaq"
   recoDriftVelocity: 16.5 mm/us
   intWindow: 80 ns
-  threshold: 300                       # ADC over the baseline, data only
+  threshold: 15                        # ADC over the baseline, data only
 
 manager:
   class: "TRestManager"

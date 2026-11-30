@@ -17,7 +17,7 @@
 # jobs: restManager processes at a time in step 1 (8 by default).
 # Environment variables (optional):
 #   STEP: all (default), files (step 1 only) or datasets (step 2 only);
-#   ANALYSIS_OPTIONS: options of Analysis.yaml, e.g. "--set threshold=200";
+#   ANALYSIS_OPTIONS: options of Analysis.yaml, e.g. "--set threshold=20";
 #   DRY_RUN=1: the commands are written (with the folder where each one runs), not launched; nothing is
 #     created, and the files already processed (.done) are skipped as in a real launch.
 # Needs bash 4.3 or later (wait -n).

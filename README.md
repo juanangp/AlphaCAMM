@@ -129,9 +129,10 @@ The data are zero suppressed by the DAQ: each signal keeps only the points of it
 few points before and after them), the others are 0, and its baseline (~200-250 ADC, different for each
 channel) is not subtracted. With `input=femdaq` the analysis subtracts the first point of each signal (the
 baseline) from its other points (`TRestRawZeroSupressionToRawProcess`), recovers the saturated pulses and
-keeps the points over `threshold` (300 ADC, `--set threshold=...`). The simulation has whole signals with their
-baseline and noise: the analysis subtracts the baseline of each signal and keeps the points over its noise.
-Both continue with the same processes of the tracks.
+keeps the points over `threshold` (15 ADC, ~5 sigma of the noise of the baseline, `--set threshold=...`: the
+whole pulse but its tail, which the DAQ cuts ~50 ADC over the baseline). The simulation has whole signals
+with their baseline and noise: the analysis subtracts the baseline of each signal and keeps the points over
+its noise. Both continue with the same processes of the tracks.
 
 Tuned parameters, to be tuned together (a change of one needs the others again):
 
@@ -168,7 +169,7 @@ DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 2>&
    the summary of the runs (`analysis/datasets/DataChainSummary.C`): the table in `logs/summary.log` and
    `datasets/DataChainSummary.pdf`.
 
-`STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=200"` passes
+`STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=20"` passes
 options to `Analysis.yaml`. The summary can be made again alone, in the folder of the datasets, of some runs
 or of all those of the folder (without the second argument):
 
