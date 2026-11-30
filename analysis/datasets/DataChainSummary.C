@@ -11,10 +11,10 @@
 //   3. the rate against time of each direction (a colour per run);
 //   4. a page per run: the origins of the alphas of each direction (with the fiducial ring), their energy,
 //      length and angle, and the length against the energy.
-// Launched in the folder of the datasets (<output dir>/datasets of DataChain.sh):
+// Launched in the folder of the datasets (<output dir>/datasets of DataChain.sh), all the runs of the folder:
 //   restRoot -l -b -q -e '.x <AlphaCAMM>/analysis/datasets/DataChainSummary.C+'
-// or from another folder, with the folder of the datasets as argument:
-//   restRoot -l -b -q -e '.x <AlphaCAMM>/analysis/datasets/DataChainSummary.C+("/scratch/alphacamm/ds")'
+// or the folder of the datasets and the runs (numbers separated by spaces) as arguments:
+//   restRoot -l -b -q -e '.x <AlphaCAMM>/analysis/datasets/DataChainSummary.C+(".", "49 51 52")'
 // The rates are per hour, over the time of the runs (the sum of the lengths of their files).
 
 #include <ROOT/RDataFrame.hxx>
@@ -40,6 +40,7 @@
 #include <cstdio>
 #include <ctime>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -232,13 +233,25 @@ void DrawHistogram(TH1& h, const char* xTitle, const char* yTitle, int color, co
 
 }  // namespace
 
-void DataChainSummary(const std::string& directory = ".",
+void DataChainSummary(const std::string& directory = ".", const std::string& runList = "",
                       const std::string& outputFileName = "DataChainSummary.pdf") {
     gStyle->SetOptStat(0);
     gStyle->SetPalette(kBird);
-    const auto numbers = FindRuns(directory);
+    auto numbers = FindRuns(directory);
+    // Only the runs of the list (numbers separated by spaces), if any
+    std::vector<int> selected;
+    std::istringstream list(runList);
+    for (int number; list >> number;) selected.push_back(number);
+    if (!selected.empty()) {
+        numbers.erase(std::remove_if(numbers.begin(), numbers.end(),
+                                     [&selected](int n) {
+                                         return std::find(selected.begin(), selected.end(), n) ==
+                                                selected.end();
+                                     }),
+                      numbers.end());
+    }
     if (numbers.empty()) {
-        std::printf("No Dataset_Run<N>.root in %s\n", directory.c_str());
+        std::printf("No Dataset_Run<N>.root of the runs in %s\n", directory.c_str());
         return;
     }
     std::vector<Run> runs;

@@ -10,20 +10,23 @@
 #      side, their rates, spectra, origins and rates in time; table in logs/summary.log,
 #      DataChainSummary.pdf).
 # Usage, from any folder (rest-for-physics-toolkit set up, e.g. source <install>/thisREST.sh):
-#   AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> [jobs]
-#   e.g. AlphaCAMM/analysis/DataChain.sh /data/alphacamm /scratch/alphacamm 16 2>&1 | tee chain.log
+#   AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> <runs> [jobs]
+#   e.g. AlphaCAMM/analysis/DataChain.sh /data/alphacamm /scratch/alphacamm "49 51-52" 16 2>&1 | tee chain.log
+# runs: the runs to analyse, separated by spaces, each a run or a range first-last (both included), e.g.
+#   "49 51-52"; a run without files in the data dir is warned and skipped.
 # jobs: restManager processes at a time in step 1 (8 by default).
 # Environment variables (optional):
-#   RUNS: the runs, separated by spaces, e.g. "49 51 52". Default: all the runs of the data dir;
 #   STEP: all (default), files (step 1 only) or datasets (step 2 only);
 #   ANALYSIS_OPTIONS: options of Analysis.yaml, e.g. "--set threshold=200";
 #   DRY_RUN=1: the commands are written (with the folder where each one runs), not launched; nothing is
 #     created, and the files already processed (.done) are skipped as in a real launch.
 # Needs bash 4.3 or later (wait -n).
 
-dataDir=${1:?"Usage: DataChain.sh <data dir> <output dir> [jobs]"}
-outputDir=${2:?"Usage: DataChain.sh <data dir> <output dir> [jobs]"}
-jobs=${3:-8}
+usage="Usage: DataChain.sh <data dir> <output dir> <runs, e.g. \"49 51-52\"> [jobs]"
+dataDir=${1:?$usage}
+outputDir=${2:?$usage}
+runList=${3:?$usage}
+jobs=${4:-8}
 step=${STEP:-all}
 dryRun=${DRY_RUN:-0}
 
@@ -35,18 +38,32 @@ logs=$outputDir/logs
 # The files of AlphaCAMM of a run (the experiment in the name: the folder may have those of other detectors)
 filePattern="_*_AlphaCAMM_*_[0-9][0-9][0-9].root"
 
-# The runs: those given, or all those of the data dir (the number of Run<run>_..._AlphaCAMM_..._<subrun>.root)
-runs=$RUNS
+# The runs given: each a number or a range first-last (checked before anything is created)
+runs=""
+for item in $runList; do
+    if [[ $item =~ ^([0-9]+)-([0-9]+)$ ]]; then
+        for ((run = 10#${BASH_REMATCH[1]}; run <= 10#${BASH_REMATCH[2]}; run++)); do runs+="$run "; done
+    elif [[ $item =~ ^[0-9]+$ ]]; then
+        runs+="$((10#$item)) "
+    else
+        echo "Wrong run '$item': a number or a range first-last"
+        exit 1
+    fi
+done
+# Only the runs with files in the data dir
+withFiles=""
+for run in $runs; do
+    printf -v run5 "%05d" "$run"
+    files=("$dataDir"/Run"${run5}"$filePattern)
+    if [ -f "${files[0]}" ]; then
+        withFiles+="$run "
+    else
+        echo "# No files of the run $run in $dataDir: skipped"
+    fi
+done
+runs=$withFiles
 if [ -z "$runs" ]; then
-    for file in "$dataDir"/Run[0-9][0-9][0-9][0-9][0-9]$filePattern; do
-        [ -f "$file" ] || continue
-        base=${file##*/}
-        runs+=" $((10#${base:3:5}))"
-    done
-    runs=$(printf '%s\n' $runs | sort -n -u | tr '\n' ' ')
-fi
-if [ -z "$runs" ]; then
-    echo "No files Run<run>_..._AlphaCAMM_..._<subrun>.root in $dataDir"
+    echo "No files of the runs $runList in $dataDir"
     exit 1
 fi
 echo "# Runs: $runs"
@@ -151,6 +168,7 @@ if [ "$step" = "all" ] || [ "$step" = "datasets" ]; then
         execute "$logs/dataset_Run$run.log" 0 restRoot -l -b -q -e "$macro"
     done
     # Summary of the runs: table and DataChainSummary.pdf (datasets/DataChainSummary.C)
-    execute "$logs/summary.log" 0 restRoot -l -b -q -e ".x $config/datasets/DataChainSummary.C+"
+    execute "$logs/summary.log" 0 restRoot -l -b -q -e \
+        ".x $config/datasets/DataChainSummary.C+(\".\", \"${runs% }\")"
     [ "$dryRun" = "1" ] || echo "Datasets and DataChainSummary.pdf in $outputDir/datasets"
 fi

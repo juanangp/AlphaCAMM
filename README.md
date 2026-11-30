@@ -152,27 +152,29 @@ Event display of the data, while it is taken or afterwards: `restRoot` and
 ## Data chain
 
 `analysis/DataChain.sh` analyses the data run by run (each run on its own: a background or a sample), from
-any folder, with the folder of the FEMDAQ files, the output folder and the number of files analysed at a time:
+any folder, with the folder of the FEMDAQ files, the output folder, the runs (numbers or ranges first-last,
+separated by spaces; a run without files is skipped) and the number of files analysed at a time:
 
 ```bash
-AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> 16 2>&1 | tee chain.log
-RUNS="49 51 52" AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> 16 2>&1 | tee chain.log    # some runs
-DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> 2>&1 | tee dryrun.log        # the commands
+AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 16 2>&1 | tee chain.log
+DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 2>&1 | tee dryrun.log  # commands
 ```
 
-1. Every file `Run<run>_<tag>_AlphaCAMM_<type>_<subrun>.root` of the runs (by default all those of the data
-   folder) through `analysis/Analysis.yaml`, in `<output dir>/<run>`. A file is marked as done
-   (`<output>.done`) when its restManager ends without error and is skipped when the script is launched
-   again (delete the `.done` to analyse it again). The logs are in `<output dir>/logs`.
+1. Every file `Run<run>_<tag>_AlphaCAMM_<type>_<subrun>.root` of the runs through `analysis/Analysis.yaml`,
+   in `<output dir>/<run>`. A file is marked as done (`<output>.done`) when its restManager ends without
+   error and is skipped when the script is launched again (delete the `.done` to analyse it again). The
+   logs are in `<output dir>/logs`.
 2. A dataset per run, `<output dir>/datasets/Dataset_Run<run>.root` (`analysis/datasets/DataSet.yaml`), and
-   the summary of all the runs (`analysis/datasets/DataChainSummary.C`): the table in `logs/summary.log` and
+   the summary of the runs (`analysis/datasets/DataChainSummary.C`): the table in `logs/summary.log` and
    `datasets/DataChainSummary.pdf`.
 
 `STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=200"` passes
-options to `Analysis.yaml`. The summary can be made again alone, in the folder of the datasets:
+options to `Analysis.yaml`. The summary can be made again alone, in the folder of the datasets, of some runs
+or of all those of the folder (without the second argument):
 
 ```bash
-restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+' 2>&1 | tee summary.log
+restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+(".", "49 51 52")' \
+    2>&1 | tee summary.log
 ```
 
 The alphas are the tracks of the line analysis with the cuts of `analysis/plots/Plots.yaml` (origin in r <
