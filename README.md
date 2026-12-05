@@ -139,11 +139,15 @@ Tuned parameters, to be tuned together (a change of one needs the others again):
 | Parameter | Value | Where | Tuned with |
 |---|---|---|---|
 | `shapingTime` (shaperSin) | 200 ns | `signalShaping` of `simulations/Geant4ToRaw.yaml` | the pulses of the data |
-| `recoDriftVelocity` | 16.5 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | `CompareSim.yaml`: the narrowest `AngleDiff` centred at 0 |
-| `intWindow` | 80 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1.3 mm) between the strip pitch (0.96 mm) and `clusterDistance` (3 mm) |
+| `recoDriftVelocity` | 12 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; run 59: 14.5 mm/us) |
+| `intWindow` | 80 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
+| `hitThreshold` | 100 ADC | parameter of `analysis/Analysis.yaml` (`signalToHits`) | 300 for the 241Am source runs: the strips at the source have slow tails (~3 us) that gave hits beyond the cathode |
 
-The reconstruction velocity is lower than that of the gas (21.7 mm/us at 140 V/cm, used by the simulation):
-each strip gives hits along its whole shaped pulse, a false extent in Z that tilts the horizontal tracks.
+The reconstruction velocity is tuned so that the length of the alphas of an isotropic source does not depend
+on their polar angle. Each strip gives hits along its whole shaped pulse, a false extent in Z: the simulation
+(21.7 mm/us at 140 V/cm) needs 20 mm/us, 8 % less. The data need about half of the Ar + 2% tables: 12 mm/us in
+run 70 (closed loop, 195 V/cm) and 14.5 mm/us in run 59 (open loop, 139 V/cm), still to be understood (gas
+composition or field).
 Both pipelines store every event of the chain (`outputEventStorage` and `inputEventStorage`), for the event
 display; with `false` the files keep only the last event and are much smaller.
 

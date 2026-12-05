@@ -11,16 +11,18 @@
 # The data are zero suppressed by the DAQ: each signal has the points of its windows over threshold (with some
 # points before and after), the others 0, and the baseline (~200-250 ADC, of each channel) is not subtracted.
 # zeroSuppression subtracts the first point of each signal (its baseline) from its points that are not 0, and
-# rawToSignal keeps the points over `threshold` (ADC: 15, ~5 sigma of the noise of the baseline, ~3 ADC; the
-# whole pulse but its tail, cut by the DAQ ~50 ADC over the baseline). The simulation has whole signals with
-# their baseline and noise: rawToSignal subtracts the baseline of each signal and keeps the points over its
-# noise.
-# Reconstruction: --set recoDriftVelocity=... --set intWindow=... (see signalToHits and timeProjection)
+# rawToSignal keeps the points over `threshold` (ADC, 50: the DAQ cuts the pulses ~50 ADC over the baseline).
+# The simulation has whole signals with their baseline and noise: rawToSignal subtracts the baseline of each
+# signal and keeps the points over its noise.
+# Reconstruction: --set recoDriftVelocity=... --set intWindow=... --set hitThreshold=... (see signalToHits and
+# timeProjection). A run type with "_" (e.g. 241Am_Calibration) breaks the parsing of the input name (run -1,
+# output R-0001_000_ANA_Null_AlphaCAMM_Null.root, the same for every run): give the output name with --o.
 parameters:
   input: "femdaq"
-  recoDriftVelocity: 9.5 mm/us
+  recoDriftVelocity: 12 mm/us           # run 70 (closed loop, 195 V/cm); run 59 (open loop, 139 V/cm): 14.5
   intWindow: 80 ns
-  threshold: 15                        # ADC over the baseline, data only
+  threshold: 50                         # ADC over the baseline, data only
+  hitThreshold: 100                     # 300 for the 241Am source: slow tails of the strips at the source
 
 manager:
   class: "TRestManager"
@@ -76,16 +78,16 @@ manager:
             - "NSignalsRejected"
         signalToHits: &signalToHits
           class: "TRestDetectorSignalToHitsProcess"
-          # timeProjection: effective drift velocity, not the one of the medium (21.7 mm/us at 140 V/cm,
-          # used by eDiff of the simulation): each strip gives hits along the whole shaped pulse (~0.7 us
-          # with shaperSin 200 ns, the shapingTime of Geant4ToRaw.yaml), a false Z extent of pulse * velocity
-          # that tilts the horizontal tracks. A lower velocity reduces it, but also the real Z of the
-          # vertical tracks: 16.5 mm/us tuned with CompareSim.yaml together with shapingTime 200 ns, the
-          # narrowest AngleDiff centred at 0 (to be tuned again if shapingTime changes). intWindow: a
-          # multiple of the sampling (40 ns) with intWindow * driftVelocity (the Z step of the hits, 80 ns *
-          # 16.5 mm/us = 1.3 mm) between the strip pitch (0.96 mm) and clusterDistance (3 mm)
+          # timeProjection: effective drift velocity, tuned so that the length of the alphas does not
+          # depend on their polar angle (isotropic sources). Each strip gives hits along its whole shaped
+          # pulse, a false Z extent: in the simulation the reconstruction needs 20 mm/us for its 21.7 mm/us
+          # (8 % less). Data: 12 mm/us in run 70, 14.5 mm/us in run 59 (~13 and ~15.7 corrected), about
+          # half of the Ar + 2% tables. intWindow: a multiple of the sampling (40 ns) with intWindow *
+          # driftVelocity (the Z step of the hits, 80 ns * 12 mm/us = 1 mm) about the strip pitch (0.96 mm)
+          # and below clusterDistance (3 mm). threshold: points of the signals over it give hits
           method: "intWindow"
           intWindow: "${PARAM:intWindow}"
+          threshold: "${PARAM:hitThreshold}"
         timeProjection: &timeProjection
           class: "TRestDetectorHitsTimeProjectionProcess"
           driftVelocity: "${PARAM:recoDriftVelocity}"
