@@ -18,7 +18,7 @@
 # Reconstruction: --set recoDriftVelocity=... --set intWindow=... (see signalToHits and timeProjection)
 parameters:
   input: "femdaq"
-  recoDriftVelocity: 16.5 mm/us
+  recoDriftVelocity: 9.5 mm/us
   intWindow: 80 ns
   threshold: 15                        # ADC over the baseline, data only
 
@@ -44,7 +44,7 @@ manager:
   readoutManager:
     class: "TRestDetectorReadoutManager"
     readouts:
-      - inputFileName: "https://github.com/rest-for-physics-toolkit/rest-common-readouts/releases/download/v1.0/AlphaCAMM.root"
+      - inputFileName: "https://github.com/rest-for-physics-toolkit/rest-common-readouts/releases/download/v1.3/AlphaCAMM.root"
         instanceName: "AlphaCAMM_Readout"
         decodingName: "nominal_decoding"
 

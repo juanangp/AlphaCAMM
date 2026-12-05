@@ -7,10 +7,17 @@
 # Drift: in the uniform driftField of the medium (default), or in the field of the CST map with
 # --set drift=fieldMap (the drift response computed by DriftResponse.yaml, AlphaCAMM_drift.root in the launch
 # directory, or --set driftResponse=<file>).
+# Amplification: the resolution of the data (smearing, default), or the avalanches in the CST field map of a
+# unit cell of the microbulk with --set amplification=fieldMap (the amplification response computed by
+# AmplificationResponse.yaml, AlphaCAMM_amplification.root, or --set amplificationResponse=<file>): gain and
+# its fluctuations, transparency of the mesh and time to the anode. Its start plane is the boundary of the
+# drift response (0.1 mm): both field maps with --set drift=fieldMap --set amplification=fieldMap.
 
 parameters:
   drift: "uniform"                     # uniform or fieldMap
   driftResponse: "AlphaCAMM_drift.root"
+  amplification: "uniform"             # uniform (smearing) or fieldMap
+  amplificationResponse: "AlphaCAMM_amplification.root"
 
 manager:
   class: "TRestManager"
@@ -29,7 +36,7 @@ manager:
   readoutManager:
     class: "TRestDetectorReadoutManager"
     readouts:
-      - inputFileName: "https://github.com/rest-for-physics-toolkit/rest-common-readouts/releases/download/v1.0/AlphaCAMM.root"
+      - inputFileName: "https://github.com/rest-for-physics-toolkit/rest-common-readouts/releases/download/v1.3/AlphaCAMM.root"
         instanceName: "AlphaCAMM_Readout"
         decodingName: "nominal_decoding"
 
@@ -78,11 +85,17 @@ manager:
           responseFile: ""             # value 33.4 mm/us)
         fieldMap:                      # survival, displacement and time from the drift response in the CST
           responseFile: "${PARAM:driftResponse}"   # field (hits out of its grid removed)
-    smear:
-      class: "TRestDetectorHitsSmearingProcess"
-      energyReference: 6 keV
-      resolutionReference: 20          # FWHM %
-      subtractFano: true               # eDiff already applies the Fano fluctuations
+    amplification:
+      select: "${PARAM:amplification}"
+      cases:
+        uniform:                       # the resolution of the data (gain fluctuations included)
+          class: "TRestDetectorHitsSmearingProcess"
+          energyReference: 6 keV
+          resolutionReference: 20      # FWHM %
+          subtractFano: true           # eDiff already applies the Fano fluctuations
+        fieldMap:                      # each electron amplified with the transparency of the mesh and a gain
+          class: "TRestDetectorAvalancheProcess"   # of the response; the energy multiplied by the gain
+          responseFile: "${PARAM:amplificationResponse}"
     hitsToSignal:                      # hits without channel removed (with eDiff, the legacy fiducialization)
       class: "TRestDetectorHitsToSignalProcess"
       observables: ["NHitsRejected"]
@@ -98,7 +111,11 @@ manager:
       mode: "sample"                   # waveforms from signalShaping
       triggerMode: "firstDeposit"
       triggerDelay: 4 us               # time of the trigger inside the window
-      gain: 50                         # to be adjusted to the pulse height of the data
+      gain:                            # to be adjusted to the pulse height of the data
+        select: "${PARAM:amplification}"
+        cases:
+          uniform: 50
+          fieldMap: 0.0288             # 50 / (gain x transparency of the response: 2157 x 0.805)
       offset: 250
       observables: ["TriggerTime", "NSaturatedSignals"]
     addNoise:
