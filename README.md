@@ -29,7 +29,7 @@ of REST-for-Physics. It replaces the rml files of [TREX-DM/AlphaCAMM](https://gi
 The materials, the transport tables of the gas (`ArIso.root`, medium `Ar99_iC4H10_1`) and the readout
 (`AlphaCAMM.root`, readout `AlphaCAMM_Readout`: 256 + 256 strips, 0.96 mm pitch) are those of
 [rest-common-materials](https://github.com/rest-for-physics-toolkit/rest-common-materials), [rest-common-transport](https://github.com/rest-for-physics-toolkit/rest-common-transport)
-and [rest-common-readouts](https://github.com/rest-for-physics-toolkit/rest-common-readouts) v1.3, read by URL (downloaded once
+and [rest-common-readouts](https://github.com/rest-for-physics-toolkit/rest-common-readouts) v1.0, read by URL (downloaded once
 and cached in `$REST_HOME/.rest/download`).
 
 The geometry is in the detector frame: the readout plane at z = 0 and the cathode at z = 90 mm, the
