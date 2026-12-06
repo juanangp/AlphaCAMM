@@ -139,7 +139,7 @@ Tuned parameters, to be tuned together (a change of one needs the others again):
 | Parameter | Value | Where | Tuned with |
 |---|---|---|---|
 | `shapingTime` (shaperSin) | 200 ns | `signalShaping` of `simulations/Geant4ToRaw.yaml` | the pulses of the data |
-| `recoDriftVelocity` | 12 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; run 59: 14.5 mm/us) |
+| `recoDriftVelocity` | 12 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; other runs in the table below) |
 | `intWindow` | 80 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
 | `hitThreshold` | 100 ADC | parameter of `analysis/Analysis.yaml` (`signalToHits`) | 300 for the 241Am source runs: the strips at the source have slow tails (~3 us) that gave hits beyond the cathode |
 
@@ -148,6 +148,25 @@ on their polar angle. Each strip gives hits along its whole shaped pulse, a fals
 (21.7 mm/us at 140 V/cm) needs 20 mm/us, 8 % less. The data need about half of the Ar + 2% tables: 12 mm/us in
 run 70 (closed loop, 195 V/cm) and 14.5 mm/us in run 59 (open loop, 139 V/cm), still to be understood (gas
 composition or field).
+
+Velocities of the 241Am runs (open loop, `hitThreshold` 300; field = (drift - mesh voltage) / 9 cm). The
+false extent in Z grows with the gain: at the same field, a higher mesh voltage gives a lower velocity (runs
+61-63), so these values hold for the reconstruction of `analysis/Analysis.yaml`, not as drift velocities of
+the gas. Runs 60-65 by the isotropy of the length (about 41 mm, the range of run 70); run 67 by the length of
+the tracks along the drift axis (|cos| > 0.98), that of run 64 (same field / pressure and gain) scaled by the
+pressure (1070/1250): 14 mm/us, the value of run 64, gives tracks 7 % too long, so the drift was slower than
+the reduced field predicts (gas or real conditions, to be checked).
+
+| Run | Mesh (V) | Drift (V) | Pressure (mbar) | Field (V/cm) | Peak (ADC) | `recoDriftVelocity` (mm/us) |
+|---|---|---|---|---|---|---|
+| 59 | 245 | 1500 | 1070 | 139 | 4.5e5 | 14.5 |
+| 60 | 245 | 1500 | 1070 | 139 | 3.7e5 | 15.0 |
+| 61 | 235 | 1500 | 1070 | 141 | 2.5e5 | 15.7 |
+| 62 | 250 | 1500 | 1070 | 139 | 4.3e5 | 14.5 |
+| 63 | 253 | 1500 | 1070 | 139 | 4.7e5 | 13.9 |
+| 64 | 245 | 1300 | 1070 | 117 | 3.5e5 | 13.9 |
+| 65 | 245 | 1100 | 1070 | 95 | 3.3e5 | 12.3 |
+| 67 | 253 | 1500 | 1250 | 139 | 3.5e5 | 12.9 |
 Both pipelines store every event of the chain (`outputEventStorage` and `inputEventStorage`), for the event
 display; with `false` the files keep only the last event and are much smaller.
 
