@@ -119,8 +119,10 @@ processFile() {
     changeTo "$folder" || return 1
     if [ ! -f "$ana.done" ]; then
         [ "$dryRun" = "1" ] || echo "Start Analysis $base (log $logs/${base}_ANA.log)"
+        # The output named here: a run type with "_" (241Am_Calibration) does not match the inputFormat of
+        # Analysis.yaml, which would name every file R-0001_000_ANA_Null_AlphaCAMM_Null.root
         if execute "$logs/${base}_ANA.log" 1 restManager --c "$config/Analysis.yaml" --i "$file" \
-            $ANALYSIS_OPTIONS; then
+            --o "$ana" $ANALYSIS_OPTIONS; then
             [ "$dryRun" = "1" ] || [ ! -f "$ana" ] || touch "$ana.done"
         else
             echo "FAILED Analysis: $file (log $logs/${base}_ANA.log)"
