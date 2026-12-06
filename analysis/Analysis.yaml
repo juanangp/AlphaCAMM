@@ -15,8 +15,8 @@
 # The simulation has whole signals with their baseline and noise: rawToSignal subtracts the baseline of each
 # signal and keeps the points over its noise.
 # Reconstruction: --set recoDriftVelocity=... --set intWindow=... --set hitThreshold=... (see signalToHits and
-# timeProjection). A run type with "_" (e.g. 241Am_Calibration) breaks the parsing of the input name (run -1,
-# output R-0001_000_ANA_Null_AlphaCAMM_Null.root, the same for every run): give the output name with --o.
+# timeProjection). The experiment is written literally in inputFormat, so that a run type with "_" (e.g.
+# 241Am_Calibration) is read from the input name (otherwise the "_" could be in the tag or in the type).
 parameters:
   input: "femdaq"
   recoDriftVelocity: 12 mm/us           # run 70 (closed loop, 195 V/cm); run 59 (open loop, 139 V/cm): 14.5
@@ -37,7 +37,7 @@ manager:
     cases:
       femdaq:
         experimentName: "AlphaCAMM"
-        inputFormat: "Run[runNumber]_[runTag]_[experimentName]_[runType]_[subRunNumber].root"
+        inputFormat: "Run[runNumber]_[runTag]_AlphaCAMM_[runType]_[subRunNumber].root"
         outputFileName: "R[runNumber]_[subRunNumber]_ANA_[runTag]_[experimentName]_[runType].root"
       simulation:
         inheritInputRun: true          # run number, tag... from the TRestRun of the input file
