@@ -129,8 +129,8 @@ The data are zero suppressed by the DAQ: each signal keeps only the points of it
 few points before and after them), the others are 0, and its baseline (~200-250 ADC, different for each
 channel) is not subtracted. With `input=femdaq` the analysis subtracts the first point of each signal (the
 baseline) from its other points (`TRestRawZeroSupressionToRawProcess`), recovers the saturated pulses and
-keeps the points over `threshold` (15 ADC, ~5 sigma of the noise of the baseline, `--set threshold=...`: the
-whole pulse but its tail, which the DAQ cuts ~50 ADC over the baseline). The simulation has whole signals
+keeps the points over `threshold` (50 ADC, `--set threshold=...`: the DAQ cuts the pulses ~50 ADC over the
+baseline). The simulation has whole signals
 with their baseline and noise: the analysis subtracts the baseline of each signal and keeps the points over
 its noise. Both continue with the same processes of the tracks.
 
@@ -155,7 +155,11 @@ false extent in Z grows with the gain: at the same field, a higher mesh voltage 
 the gas. Runs 60-65 by the isotropy of the length (about 41 mm, the range of run 70); run 67 by the length of
 the tracks along the drift axis (|cos| > 0.98), that of run 64 (same field / pressure and gain) scaled by the
 pressure (1070/1250): 14 mm/us, the value of run 64, gives tracks 7 % too long, so the drift was slower than
-the reduced field predicts (gas or real conditions, to be checked).
+the reduced field predicts (gas or real conditions, to be checked). Run 68 (Teflon sample, without
+the source, `hitThreshold` 100): the 222Rn emanated by the sample decays in the gas, isotropic, so the
+tracks along the drift axis (|cos| > 0.9) must have the length of those across it (|cos| < 0.2, about 37 mm,
+independent of the velocity), main line 3.5-5.5e5 ADC; the same method gives 12.2 mm/us in run 70, its 12
+mm/us. Run 60 with `hitThreshold` 100 cannot give it (10.6 mm/us, the slow tails of the strips at the source).
 
 | Run | Mesh (V) | Drift (V) | Pressure (mbar) | Field (V/cm) | Peak (ADC) | `recoDriftVelocity` (mm/us) |
 |---|---|---|---|---|---|---|
@@ -167,6 +171,12 @@ the reduced field predicts (gas or real conditions, to be checked).
 | 64 | 245 | 1300 | 1070 | 117 | 3.5e5 | 13.9 |
 | 65 | 245 | 1100 | 1070 | 95 | 3.3e5 | 12.3 |
 | 67 | 253 | 1500 | 1250 | 139 | 3.5e5 | 12.9 |
+| 68 | 245 | 1500 | 1070 | 139 | 4.5e5 | 12.2 (`hitThreshold` 100) |
+
+Runs 54-58 (open loop, before the 241Am runs) are analysed with the parameters of run 59 (`hitThreshold`
+300, 14.5 mm/us); runs 70-71 (closed loop, 222Rn) with the defaults of `analysis/Analysis.yaml`
+(`hitThreshold` 100, 12 mm/us). Runs 66 (almost empty) and 69 (test) are not analysed.
+
 Both pipelines store every event of the chain (`outputEventStorage` and `inputEventStorage`), for the event
 display; with `false` the files keep only the last event and are much smaller.
 
@@ -193,8 +203,23 @@ DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 2>&
    `datasets/DataChainSummary.pdf`.
 
 `STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=20"` passes
-options to `Analysis.yaml`. The summary can be made again alone, in the folder of the datasets, of some runs
-or of all those of the folder (without the second argument):
+options to `Analysis.yaml`. The runs with other parameters (the table of velocities above) are analysed
+apart with `STEP=files`, then the datasets of all of them together; e.g. runs 54-59, 62 and 70-71:
+
+```bash
+STEP=files ANALYSIS_OPTIONS="--set hitThreshold=300 --set recoDriftVelocity=14.5mm/us" \
+    AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-59 62" 2>&1 | tee chain_54_59_62.log
+STEP=files AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "70-71" 2>&1 | tee chain_70_71.log
+STEP=datasets AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-59 62 70-71" 2>&1 \
+    | tee chain_datasets.log
+```
+
+Do not rebuild or reinstall rest-for-physics-toolkit while the chain runs: each restManager loads the
+installation of its start. The run type `241Am_Calibration` (with "_") is read from the input name since
+rest-for-physics-toolkit 1b2e44d (the experiment is written in the `inputFormat` of `Analysis.yaml`).
+
+The summary can be made again alone, in the folder of the datasets, of some runs or of all those of the
+folder (without the second argument):
 
 ```bash
 restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+(".", "49 51 52")' \
