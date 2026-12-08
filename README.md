@@ -3,13 +3,14 @@
 Simulation and analysis of AlphaCAMM, the Micromegas TPC measuring the alpha emission of material samples,
 with [rest-for-physics-toolkit](https://github.com/rest-for-physics-toolkit/rest-framework), the new version
 of REST-for-Physics. It replaces the rml files of [TREX-DM/AlphaCAMM](https://github.com/TREX-DM/AlphaCAMM)
-(legacy REST-for-Physics), with the same layout without submodules: `geometry/`, `simulations/` and
-`analysis/` (the readout is in rest-common-readouts).
+(legacy REST-for-Physics), with the same layout without submodules: `geometry/`, `readouts/`, `simulations/`
+and `analysis/`.
 
 | File | Content |
 |---|---|
 | `geometry/setup.gdml` | Geometry with the sample (`geometry/currentSample*.xml`). |
 | `geometry/setup_noSample.gdml` | Geometry without sample (calibrations). |
+| `readouts/AlphaCAMM.yaml`, `AlphaCAMM.dec` | Micromegas readout and its decoding; `readouts/AlphaCAMM.root` is generated from them by `readouts/generate.sh` (committed). |
 | `geometry/dimensions.xml` | Dimensions of the detector, common to both. |
 | `geometry/geometry.gdml` | Vessel, gas, cathode and readout. |
 | `geometry/samples/` | The samples, two files each (shape and material, placement), e.g. `viton.xml` and `viton_placement.xml`; `none.xml` without sample. |
@@ -26,11 +27,13 @@ of REST-for-Physics. It replaces the rml files of [TREX-DM/AlphaCAMM](https://gi
 | `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data). |
 | `analysis/plots/CompareSim.yaml` | Reconstructed tracks of a simulation compared with the Geant4 truth. |
 
-The materials, the transport tables of the gas (`ArIso.root`, medium `Ar99_iC4H10_1`) and the readout
-(`AlphaCAMM.root`, readout `AlphaCAMM_Readout`: 256 + 256 strips, 0.96 mm pitch) are those of
-[rest-common-materials](https://github.com/rest-for-physics-toolkit/rest-common-materials), [rest-common-transport](https://github.com/rest-for-physics-toolkit/rest-common-transport)
-and [rest-common-readouts](https://github.com/rest-for-physics-toolkit/rest-common-readouts) v1.0, read by URL (downloaded once
-and cached in `$REST_HOME/.rest/download`).
+The materials and the transport tables of the gas (`ArIso.root`, medium `Ar99_iC4H10_1`) are those of
+[rest-common-materials](https://github.com/rest-for-physics-toolkit/rest-common-materials) and
+[rest-common-transport](https://github.com/rest-for-physics-toolkit/rest-common-transport), read by URL
+(downloaded once and cached in `$REST_HOME/.rest/download`). The readout is `readouts/AlphaCAMM.root`
+(committed; readout `AlphaCAMM_Readout`: 256 + 256 strips, 0.96 mm pitch), generated from
+`readouts/AlphaCAMM.yaml` and its decoding `AlphaCAMM.dec` by
+`AlphaCAMM/readouts/generate.sh 2>&1 | tee readouts.log` (again after a change of them).
 
 The geometry is in the detector frame: the readout plane at z = 0 and the cathode at z = 90 mm, the
 electrons drifting towards -z. In the laboratory the Micromegas is on top, so +z is downwards (`Downwards`
@@ -365,7 +368,7 @@ a parameter used nowhere is an error.
 |---|---|
 | alphacamm-geometry | `geometry/` (the sample in `geometry/samples/`) |
 | alphacamm-simulations/*.rml | `simulations/Simulation.yaml` (`isotope`, `source`) |
-| alphacamm-readouts/microbulkReadout.rml, .dec | `AlphaCAMM/` of rest-common-readouts (`AlphaCAMM.root`) |
+| alphacamm-readouts/microbulkReadout.rml, .dec | `readouts/` (`AlphaCAMM.root`) |
 | alphacamm-analysis/g4ToSignal.rml, g4Ana.rml | `simulations/Geant4ToRaw.yaml` |
 | alphacamm-analysis/alphaAna.rml | `analysis/Analysis.yaml` |
 | alphacamm-analysis/plots/summary.rml | `analysis/plots/Plots.yaml` |

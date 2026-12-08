@@ -1,2 +1,4 @@
 *.root
+# Readout (readouts/generate.sh)
+!readouts/*.root
 *.log
