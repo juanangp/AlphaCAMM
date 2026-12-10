@@ -23,9 +23,10 @@ and `analysis/`.
 | `analysis/DataChain.sh` | Analysis of the data run by run: every file with `Analysis.yaml`, a dataset per run and the summary (see Data chain). |
 | `analysis/datasets/DataSet.yaml` | Dataset of a run (`TRestDataSet`): the observables of the line analysis. |
 | `analysis/datasets/DataChainSummary.C` | Summary of the runs: alphas of each direction, rates, spectra, origins, rate in time. |
-| `analysis/datasets/AlphaEvolution.C` | Evolution of the alphas in blocks of events of each run: rate against time (periods without data marked), energy, length and angle of the blocks superimposed per run, fiducial cut to choose. |
+| `analysis/datasets/AlphaEvolution.C` | Rate of the alphas against time in blocks of events of each run (runs on the upper axis, periods without data marked), fiducial cut to choose. |
 | `analysis/DAQViewer.yaml` | Event display of the data files of femclient (restDAQ). |
-| `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data). |
+| `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data); fiducial cut and range of events as parameters. |
+| `analysis/plots/PlotBlocks.sh` | `Plots.yaml` of each run, whole and in blocks of events (the evolution of the observables inside the runs). |
 | `analysis/plots/CompareSim.yaml` | Reconstructed tracks of a simulation compared with the Geant4 truth. |
 
 The materials and the transport tables of the gas (`ArIso.root`, medium `Ar99_iC4H10_1`) are those of
@@ -230,21 +231,33 @@ restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+(
     2>&1 | tee summary.log
 ```
 
-The evolution of the alphas inside the runs, in the same folder: each run split in blocks of consecutive
-events (5000 by default; a block never takes events of two runs, the last events of a run join the block
-before them when they are less than half a block), with a fiducial radius (mm) and a minimum energy (ADC) to
-choose (by default 100 mm and 1000 ADC, as `analysis/plots/Plots.yaml`) and the longest gap between two
-events still counted as data taking (minutes). A table of the blocks and `AlphaEvolution.pdf`: the rate of
-the alphas of each direction against time, all the runs, with the periods without data shaded ("No data",
-not counted in the time of the blocks); the origins of the tracks over the minimum energy with the fiducial
-circle; and pages per run with the energy, length and angle of each direction of its blocks superimposed
-(each normalized to 1, at most 8 blocks per page) and of the whole run:
+The evolution of the alphas inside the runs: each run split in blocks of consecutive events (5000 by
+default; a block never takes events of two runs, the last events of a run join the block before them when
+they are less than half a block). `analysis/datasets/AlphaEvolution.C`, in the folder of the datasets, gives
+the rate of the alphas of each direction against time, all the runs (their numbers on the upper axis), a
+point per block, the periods without data shaded ("No data": between the runs, or more than the maximum gap
+in minutes between two events, not counted in the time of the blocks), and a table of the blocks; with a
+fiducial radius (mm) and a minimum energy (ADC) to choose (by default 100 mm and 1000 ADC, as
+`analysis/plots/Plots.yaml`):
 
 ```bash
 restRoot -l -b -q -e \
     '.x <path>/AlphaCAMM/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000, 100, 1000, 30)' \
     2>&1 | tee evolution.log
 ```
+
+`analysis/plots/PlotBlocks.sh` draws `Plots.yaml` (origins, ends, spectra, length, angle, rate) of each run
+and of each of its blocks (ranges of eventID, the parameters `firstEvent` and `lastEvent`), in
+`<datasets dir>/plots`: `Plots_Run<N>.pdf`, `Plots_Run<N>_block<NN>.pdf` and, with pdfunite,
+`Plots_Run<N>_all.pdf` (the run, then its blocks). The fiducial cut with `PLOT_OPTIONS` (plain numbers):
+
+```bash
+PLOT_OPTIONS="--set fiducialRadius=80" AlphaCAMM/analysis/plots/PlotBlocks.sh <datasets dir> "70-74" 5000 \
+    2>&1 | tee plotblocks.log
+```
+
+`Plots.yaml` alone takes the same parameters, e.g. `--set fiducialRadius=80 --set minEnergy=2000`,
+`--set firstEvent=5000 --set lastEvent=10000`, `--set preview=false --set save=Plots.pdf`.
 
 The alphas are the tracks of the line analysis with the cuts of `analysis/plots/Plots.yaml` (origin in r <
 100 mm, energy over 1000 ADC), split by `tckLineAna_Downwards`: downwards (the origin farther from the

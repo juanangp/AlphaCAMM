@@ -6,6 +6,19 @@
 # tckLineAna_<observable>.
 # Downwards is 1 (downwards), -1 (upwards) or 0 (unknown, no Z or same Z): legacy !downwards also included
 # the unknown ones, here they are in neither spectrum.
+# Parameters: the fiducial cut (plain numbers: they go into the expressions of the cut), a range of events
+# (e.g. a block of a run, ../datasets/PlotBlocks.sh), the preview window (false: no window, nothing waits
+# for Enter) and the file saved (empty: none), e.g.
+#   restManager --c Plots.yaml --i Dataset_Run70.root --set fiducialRadius=80 --set firstEvent=5000 \
+#       --set lastEvent=10000 --set preview=false --set save=Plots_Run70_5000.pdf
+
+parameters:
+  fiducialRadius: 100                  # mm, the origin of the tracks inside this radius
+  minEnergy: 1000                      # ADC
+  firstEvent: 0                        # the events with firstEvent <= eventID < lastEvent; lastEvent 0: up
+  lastEvent: 0                         # to the end
+  preview: true
+  save: ""
 
 manager:
   class: "TRestManager"
@@ -24,27 +37,34 @@ manager:
   fiducial:
     class: "TRestCut"
     conditions:
-      origin: "tckLineAna_OriginX*tckLineAna_OriginX + tckLineAna_OriginY * tckLineAna_OriginY < 10000"
-      energy: "tckLineAna_Energy > 1000 "
+      origin: "tckLineAna_OriginX * tckLineAna_OriginX + tckLineAna_OriginY * tckLineAna_OriginY <
+        ${PARAM:fiducialRadius} * ${PARAM:fiducialRadius}"
+      energy: "tckLineAna_Energy > ${PARAM:minEnergy}"
+      events: "eventID >= ${PARAM:firstEvent} && (${PARAM:lastEvent} <= 0 || eventID < ${PARAM:lastEvent})"
 
   restplot:
     class: "TRestAnalysisPlot"
 #    outputFileName: "R[runNumber]_Plots.root"
     cuts:  ["fiducial"]
-    previewPlot: true
+    previewPlot: ${PARAM:preview}
+    save: "${PARAM:save}"
     canvasSize: [3200, 2800]
     canvasDivisions: [3, 3]
     panels:
       - textSize: 0.06
         labels:
-          - {text: "Run number: {run.runNumber}", position: [0.1, 0.88]}
-          - {text: "Run tag: {run.runTag}", position: [0.1, 0.78]}
-          - {text: "Run starts: {startTime}", position: [0.1, 0.68]}
-          - {text: "Run ends: {endTime}", position: [0.1, 0.58]}
-          - {text: "Entries: {entries}", position: [0.1, 0.48]}
-          - {text: "Run duration: {runLength|%.2f} hours", position: [0.1, 0.38]}
-          - {text: "Mean rate: {meanRate|%.3g} Hz", position: [0.1, 0.28]}
+          - {text: "Run number: {run.runNumber}", position: [0.1, 0.9]}
+          - {text: "Run tag: {run.runTag}", position: [0.1, 0.81]}
+          - {text: "Run starts: {startTime}", position: [0.1, 0.72]}
+          - {text: "Run ends: {endTime}", position: [0.1, 0.63]}
+          - {text: "Run duration: {runLength|%.2f} hours", position: [0.1, 0.54]}
+          - {text: "Events: eventID {min(eventID)|%.0f} to {max(eventID)|%.0f}", position: [0.1, 0.45]}
+          - text: "Time of the events: {(max(timeSeconds) - min(timeSeconds)) / 3600|%.2f} hours"
+            position: [0.1, 0.36]
+          - text: "Entries: {entries}, {3600 * entries / (max(timeSeconds) - min(timeSeconds))|%.3g} per hour"
+            position: [0.1, 0.27]
           - {text: "Mean angle: {mean(tckLineAna_Angle)} rad", position: [0.1, 0.18]}
+          - {text: "Cut: r < ${PARAM:fiducialRadius} mm, E > ${PARAM:minEnergy} ADC", position: [0.1, 0.09]}
     plots:
       - name: "TrackOrigin"
         xLabel: "X [mm]"
