@@ -115,7 +115,7 @@ void ReadBlocks(const std::string& fileName, int number, long long blockEvents, 
     auto time = frame.Take<double>("time");
     auto alpha = frame.Take<int>("alpha");
     auto direction = frame.Take<int>("direction");
-    const std::array<ROOT::RDF::RResultPtr<std::vector<double>>, 3> values = {
+    std::array<ROOT::RDF::RResultPtr<std::vector<double>>, 3> values = {
         frame.Take<double>("energy"), frame.Take<double>("length"), frame.Take<double>("angle")};
     const long long events = static_cast<long long>(time->size());
     if (events == 0) {
