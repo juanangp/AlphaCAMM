@@ -108,6 +108,8 @@ plot() {
     if ! restManager --c "$config/Plots.yaml" --i "${plotFiles[i]}" $options --set preview=false \
         "${range[@]}" --set save="${plotPages[i]}" > "$log" 2>&1; then
         echo "# ${plotPages[i]##*/}: Plots.yaml failed, see $log"
+    else
+        echo "# ${plotPages[i]##*/} ($((i + 1))/${#plotPages[@]})"
     fi
 }
 
