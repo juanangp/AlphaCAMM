@@ -4,32 +4,35 @@
 // alphas are the tracks of the line analysis with the origin inside the fiducial radius and the energy over
 // the minimum (arguments; by default those of ../plots/Plots.yaml, 100 mm and 1000 ADC), split by their
 // direction along the drift axis (tckLineAna_Downwards: downwards, e.g. from the cathode, or upwards, e.g.
-// from the readout). All the runs in the same plots. A table of the blocks and AlphaEvolution.pdf with
-//   1. the rate of the alphas of each direction in each block (the runs one after the other, separated by
-//      dashed lines);
-//   2. the origins of the tracks over the minimum energy of all the blocks, each direction, with the
-//      fiducial circle (to choose the radius);
-//   3. a page per direction: the energy, length and angle of each block, the histograms of the blocks
-//      superimposed (each normalized to 1, its shape: the rate is the first page), a colour per block from
-//      the first (violet) to the last (red).
+// from the readout). A table of the blocks and AlphaEvolution.pdf with
+//   1. the rate of the alphas of each direction against time, all the runs: a point per block (its time
+//      span), the periods without data shaded ("No data": between the runs, and inside a run two
+//      consecutive events further apart than the maximum gap, an argument, 30 minutes by default; not
+//      counted in the time of the blocks);
+//   2. the origins of the tracks over the minimum energy, each direction, with the fiducial circle (to
+//      choose the radius);
+//   3. pages per run: the energy, length and angle of each direction, the histograms of its blocks
+//      superimposed (each normalized to 1: its shape; the rate is the first page), at most 8 blocks per
+//      page (a run with more blocks takes several pages), with the whole run as reference (black, dashed).
 // Launched in the folder of the datasets (<output dir>/datasets of DataChain.sh), with the runs (numbers
-// separated by spaces; empty: all those of the folder), the events per block, the fiducial radius (mm) and
-// the minimum energy (ADC):
+// separated by spaces; empty: all those of the folder), the events per block, the fiducial radius (mm), the
+// minimum energy (ADC) and the maximum gap (minutes):
 //   restRoot -l -b -q -e \
-//       '.x <AlphaCAMM>/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000, 100, 1000)'
+//       '.x <AlphaCAMM>/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000, 100, 1000, 30)'
 // The events of a run are taken in the order of its dataset (its files in order, each in time order). The
-// rate of a block is over the time between its first and last events. The ranges of the energy and the
-// length go up to the largest values of the alphas (99.5 % of them, with a margin).
+// ranges of the energy and the length go up to the largest values of the alphas (99.5 % of them, with a
+// margin), the same on every page.
 
 #include <ROOT/RDataFrame.hxx>
 #include <TAxis.h>
+#include <TBox.h>
 #include <TCanvas.h>
 #include <TEllipse.h>
 #include <TGraphErrors.h>
 #include <TH1D.h>
 #include <TH2D.h>
+#include <TLatex.h>
 #include <TLegend.h>
-#include <TLine.h>
 #include <TList.h>
 #include <TMath.h>
 #include <TPad.h>
@@ -44,6 +47,7 @@
 #include <cstdio>
 #include <ctime>
 #include <memory>
+#include <numeric>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -60,14 +64,17 @@ struct Observable {
     int bins;
 };
 const std::array<Observable, 3> kObservables = {
-    {{"Energy", "Energy (ADC)", 60}, {"Length", "Length (mm)", 60}, {"Angle", "Angle (rad)", 30}}};
+    {{"Energy", "Energy (ADC)", 50}, {"Length", "Length (mm)", 50}, {"Angle", "Angle (rad)", 25}}};
 constexpr double kHalfSize = 129.6;  // mm, the readout (+-123 mm) and a margin
 constexpr int kHitmapBins = 108;     // 2.4 mm
+// The blocks of a page of a run, and their colours (in the order of the blocks)
+const std::vector<int> kBlockColors = {kViolet + 1, kBlue + 1, kAzure + 7, kGreen + 2,
+                                       kSpring - 6, kOrange - 3, kOrange + 7, kRed + 1};
 
-std::string Date(double unixSeconds) {
+std::string Date(double unixSeconds, const char* format = "%Y-%m-%d %H:%M") {
     const std::time_t t = static_cast<std::time_t>(unixSeconds);
     char text[32];
-    std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", std::gmtime(&t));
+    std::strftime(text, sizeof(text), format, std::gmtime(&t));
     return text;
 }
 
@@ -75,9 +82,17 @@ std::string Date(double unixSeconds) {
 struct Block {
     int run = 0, index = 0;  // index: the block in its run, from 1
     long long events = 0;
-    double start = 0, end = 0;
+    double start = 0, end = 0, seconds = 0;  // seconds: end - start without the gaps inside
     std::array<std::array<std::vector<double>, 3>, 2> alphas;
-    double Hours() const { return (end - start) / 3600; }
+    double Hours() const { return seconds / 3600; }
+};
+
+// A run: its blocks (first, number) and its periods without data (gaps between two events)
+struct Run {
+    int number = 0;
+    size_t first = 0, blocks = 0;
+    double start = 0, end = 0;
+    std::vector<std::pair<double, double>> gaps;
 };
 
 // The origins of the tracks over the minimum energy, each direction (for the choice of the fiducial radius)
@@ -102,9 +117,10 @@ std::vector<int> FindRuns(const std::string& directory) {
     return numbers;
 }
 
-// The blocks of a run, added to blocks; the origins of its tracks over the minimum energy, to origins
-void ReadBlocks(const std::string& fileName, int number, long long blockEvents, double radius,
-                double minEnergy, std::vector<Block>& blocks, Origins& origins) {
+// A run: its blocks added to blocks, the origins of its tracks over the minimum energy to origins; false if
+// it has no events
+bool ReadRun(const std::string& fileName, int number, long long blockEvents, double radius, double minEnergy,
+             double maxGap, std::vector<Block>& blocks, Origins& origins, Run& run) {
     TRestDataSet dataSet(fileName);
     auto frame = dataSet.GetDataFrame()
                      .Define("time", "double(timeSeconds)")
@@ -124,16 +140,27 @@ void ReadBlocks(const std::string& fileName, int number, long long blockEvents, 
     const long long events = static_cast<long long>(time->size());
     if (events == 0) {
         std::printf("Run %d: no events, skipped\n", number);
-        return;
+        return false;
+    }
+    // The periods without data: two consecutive events (in time) further apart than maxGap
+    std::vector<double> sorted(time->begin(), time->end());
+    std::sort(sorted.begin(), sorted.end());
+    run = Run();
+    run.number = number;
+    run.start = sorted.front();
+    run.end = sorted.back();
+    for (size_t i = 1; i < sorted.size(); i++) {
+        if (sorted[i] - sorted[i - 1] > maxGap) run.gaps.emplace_back(sorted[i - 1], sorted[i]);
     }
     // The last events join the block before them when they are less than half a block
     long long nBlocks = events / blockEvents;
     if (nBlocks == 0 || events % blockEvents >= (blockEvents + 1) / 2) nBlocks++;
-    const size_t first = blocks.size();
-    blocks.resize(first + nBlocks);
+    run.first = blocks.size();
+    run.blocks = static_cast<size_t>(nBlocks);
+    blocks.resize(run.first + nBlocks);
     for (long long i = 0; i < events; i++) {
         const long long b = std::min(i / blockEvents, nBlocks - 1);
-        Block& block = blocks[first + b];
+        Block& block = blocks[run.first + b];
         const double t = (*time)[i];
         if (block.events == 0 || t < block.start) block.start = t;
         if (block.events == 0 || t > block.end) block.end = t;
@@ -147,6 +174,15 @@ void ReadBlocks(const std::string& fileName, int number, long long blockEvents, 
         if (xi * xi + yi * yi >= radius * radius) continue;
         for (size_t k = 0; k < values.size(); k++) block.alphas[d][k].push_back((*values[k])[i]);
     }
+    // The time of each block without the gaps inside it
+    for (size_t b = run.first; b < run.first + run.blocks; b++) {
+        Block& block = blocks[b];
+        block.seconds = block.end - block.start;
+        for (const auto& gap : run.gaps) {
+            if (gap.first >= block.start && gap.second <= block.end) block.seconds -= gap.second - gap.first;
+        }
+    }
+    return true;
 }
 
 // The mean of some values
@@ -178,47 +214,29 @@ double UpperEdge(const std::vector<Block>& blocks, size_t k) {
     return all[n] > 0 ? 1.1 * all[n] : 1;
 }
 
-// The colour of a block: from the first (violet) to the last (red) of the palette
-int BlockColor(size_t b, size_t nBlocks) {
-    const int colors = gStyle->GetNumberOfColors();
-    if (colors <= 0) return kBlack;
-    const size_t i = nBlocks > 1 ? b * (colors - 1) / (nBlocks - 1) : 0;
-    return gStyle->GetColorPalette(static_cast<int>(i));
-}
-
-// The X axis of the blocks: the label of each run at its middle block
-void LabelRuns(TAxis& axis, const std::vector<Block>& blocks) {
-    for (size_t b = 0; b < blocks.size();) {
-        size_t end = b;
-        while (end < blocks.size() && blocks[end].run == blocks[b].run) end++;
-        axis.SetBinLabel((b + end) / 2 + 1, Form("Run %d", blocks[b].run));
-        b = end;
-    }
-    axis.LabelsOption("h");
-}
-
-// Dashed lines between the runs, from y0 to y1 on the current pad, kept in keep
-void DrawSeparators(const std::vector<Block>& blocks, double y0, double y1,
-                    std::vector<std::unique_ptr<TObject>>& keep) {
-    for (size_t b = 1; b < blocks.size(); b++) {
-        if (blocks[b].run == blocks[b - 1].run) continue;
-        auto line = std::make_unique<TLine>(b + 0.5, y0, b + 0.5, y1);
-        line->SetLineStyle(2);
-        line->SetLineColor(kGray + 2);
-        line->Draw();
-        keep.push_back(std::move(line));
-    }
+// A histogram of some values normalized to 1 (nullptr without values)
+std::unique_ptr<TH1D> Normalized(const std::vector<double>& values, const std::string& name, int bins,
+                                 double max, int color, int style) {
+    if (values.empty()) return nullptr;
+    auto h = std::make_unique<TH1D>(name.c_str(), "", bins, 0, max);
+    h->SetDirectory(nullptr);
+    for (double v : values) h->Fill(v);
+    if (h->Integral() > 0) h->Scale(1 / h->Integral());
+    h->SetLineColor(color);
+    h->SetLineStyle(style);
+    h->SetLineWidth(2);
+    return h;
 }
 
 }  // namespace
 
 void AlphaEvolution(const std::string& directory = ".", const std::string& runList = "",
                     long long blockEvents = 5000, double fiducialRadius = 100, double minEnergy = 1000,
-                    const std::string& outputFileName = "AlphaEvolution.pdf") {
+                    double maxGapMinutes = 30, const std::string& outputFileName = "AlphaEvolution.pdf") {
     gStyle->SetOptStat(0);
-    gStyle->SetPalette(kRainBow);
-    if (blockEvents <= 0 || fiducialRadius <= 0) {
-        std::printf("The events per block and the fiducial radius must be positive\n");
+    gStyle->SetPalette(kBird);
+    if (blockEvents <= 0 || fiducialRadius <= 0 || maxGapMinutes <= 0) {
+        std::printf("The events per block, the fiducial radius and the maximum gap must be positive\n");
         return;
     }
     auto numbers = FindRuns(directory);
@@ -235,27 +253,47 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
                       numbers.end());
     }
     std::vector<Block> blocks;
+    std::vector<Run> runs;
     Origins origins;
     for (size_t d = 0; d < kDirections.size(); d++) {
         origins[d] = std::make_unique<TH2D>(Form("origin%zu", d), "", kHitmapBins, -kHalfSize, kHalfSize,
                                             kHitmapBins, -kHalfSize, kHalfSize);
         origins[d]->SetDirectory(nullptr);
     }
+    const double maxGap = 60 * maxGapMinutes;  // s
     for (int number : numbers) {
         const std::string fileName = directory + "/Dataset_Run" + std::to_string(number) + ".root";
-        ReadBlocks(fileName, number, blockEvents, fiducialRadius, minEnergy, blocks, origins);
+        Run run;
+        if (ReadRun(fileName, number, blockEvents, fiducialRadius, minEnergy, maxGap, blocks, origins, run)) {
+            runs.push_back(std::move(run));
+        }
     }
-    if (blocks.empty()) {
+    if (runs.empty()) {
         std::printf("No events of Dataset_Run<N>.root of the runs in %s\n", directory.c_str());
         return;
     }
-    const size_t nBlocks = blocks.size();
+    // The periods without data: inside the runs, and between the runs (in time order)
+    std::vector<std::pair<double, double>> gaps;
+    std::vector<size_t> order(runs.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(),
+              [&runs](size_t a, size_t b) { return runs[a].start < runs[b].start; });
+    double first = runs[order[0]].start, last = runs[order[0]].end;
+    for (size_t i = 0; i < order.size(); i++) {
+        const Run& run = runs[order[i]];
+        gaps.insert(gaps.end(), run.gaps.begin(), run.gaps.end());
+        if (i > 0 && run.start - last > maxGap) gaps.emplace_back(last, run.start);
+        first = std::min(first, run.start);
+        last = std::max(last, run.end);
+    }
+    std::sort(gaps.begin(), gaps.end());
 
     // Table
     std::printf("\nBlocks of %lld events (a run never mixed with another). Alphas: origin in r < %g mm,\n"
-                "energy > %g ADC; rates per hour with their statistical error, mean energy (ADC), length\n"
-                "(mm) and angle (rad).\n\n",
-                blockEvents, fiducialRadius, minEnergy);
+                "energy > %g ADC. Hours: the time of the block without the gaps of more than %g minutes;\n"
+                "rates per hour with their statistical error, mean energy (ADC), length (mm) and angle\n"
+                "(rad).\n\n",
+                blockEvents, fiducialRadius, minEnergy, maxGapMinutes);
     std::printf("%5s %5s %7s  %-16s %6s", "Run", "Block", "Events", "Start (UTC)", "Hours");
     for (const char* name : kDirections) {
         std::printf("  %-9s %6s %-16s %8s %6s %6s", name, "N", "rate/h", "<E>", "<L>", "<ang>");
@@ -272,6 +310,11 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
         }
         std::printf("\n");
     }
+    std::printf("\nPeriods without data (more than %g minutes between two events):\n", maxGapMinutes);
+    for (const auto& gap : gaps) {
+        std::printf("  %s - %s  (%.2f h)\n", Date(gap.first).c_str(), Date(gap.second).c_str(),
+                    (gap.second - gap.first) / 3600);
+    }
 
     TCanvas canvas("canvas", "", 1600, 1000);
     const std::string pdf = outputFileName;
@@ -279,17 +322,20 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     std::vector<std::unique_ptr<TObject>> keep;
     const std::string fiducial = Form("r < %g mm, E > %g ADC", fiducialRadius, minEnergy);
 
-    // 1. The rate of each block, each direction
+    // 1. The rate against time, each direction, the periods without data shaded
     {
         canvas.SetGrid();
+        canvas.SetBottomMargin(0.12);
         std::array<std::unique_ptr<TGraphErrors>, 2> graphs;
         double maximum = 0;
         for (size_t d = 0; d < kDirections.size(); d++) {
             graphs[d] = std::make_unique<TGraphErrors>();
-            for (size_t b = 0; b < nBlocks; b++) {
-                const auto rate = Rate(blocks[b], d);
-                graphs[d]->SetPoint(b, b + 1 + (d == 0 ? -0.1 : 0.1), rate.first);
-                graphs[d]->SetPointError(b, 0, rate.second);
+            for (const auto& block : blocks) {
+                if (block.seconds <= 0) continue;
+                const auto rate = Rate(block, d);
+                const int n = graphs[d]->GetN();
+                graphs[d]->SetPoint(n, (block.start + block.end) / 2, rate.first);
+                graphs[d]->SetPointError(n, (block.end - block.start) / 2, rate.second);
                 maximum = std::max(maximum, rate.first + rate.second);
             }
             graphs[d]->SetMarkerStyle(20 + d);
@@ -297,20 +343,50 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
             graphs[d]->SetMarkerColor(kDirectionColors[d]);
             graphs[d]->SetLineColor(kDirectionColors[d]);
         }
-        const std::string title = "Rate of the alphas (" + fiducial + ");Block (" +
-                                  std::to_string(blockEvents) + " events);Alphas per hour";
-        auto frame = std::make_unique<TH1D>("rateFrame", title.c_str(), static_cast<int>(nBlocks), 0.5,
-                                            nBlocks + 0.5);
+        const double margin = std::max(60., 0.02 * (last - first));
+        const std::string title = "Rate of the alphas, blocks of " + std::to_string(blockEvents) +
+                                  " events (" + fiducial + ");Date (UTC);Alphas per hour";
+        auto frame = std::make_unique<TH1D>("rateFrame", title.c_str(), 100, first - margin, last + margin);
         frame->SetDirectory(nullptr);
-        LabelRuns(*frame->GetXaxis(), blocks);
-        const double y1 = maximum > 0 ? 1.2 * maximum : 1;
+        frame->GetXaxis()->SetTimeDisplay(1);
+        frame->GetXaxis()->SetTimeFormat("#splitline{%d/%m}{%H:%M}%F1970-01-01 00:00:00");
+        frame->GetXaxis()->SetTimeOffset(0, "gmt");
+        frame->GetXaxis()->SetLabelOffset(0.02);
+        frame->GetXaxis()->SetTitleOffset(1.4);
+        const double y1 = maximum > 0 ? 1.25 * maximum : 1;
         frame->SetMinimum(0);
         frame->SetMaximum(y1);
         frame->Draw("axis");
-        DrawSeparators(blocks, 0, y1, keep);
-        auto legend = std::make_unique<TLegend>(0.75, 0.8, 0.9, 0.9);
+        // The periods without data, "No data" written in those wide enough
+        const double width = last - first + 2 * margin;
+        for (const auto& gap : gaps) {
+            auto box = std::make_unique<TBox>(gap.first, 0, gap.second, y1);
+            box->SetFillColor(kGray);
+            box->SetFillStyle(1001);
+            box->Draw();
+            keep.push_back(std::move(box));
+            if (gap.second - gap.first < 0.015 * width) continue;
+            auto text = std::make_unique<TLatex>((gap.first + gap.second) / 2, 0.5 * y1, "No data");
+            text->SetTextAlign(22);
+            text->SetTextAngle(90);
+            text->SetTextSize(0.03);
+            text->SetTextColor(kGray + 2);
+            text->Draw();
+            keep.push_back(std::move(text));
+        }
+        // The runs: their number above their blocks
+        for (const auto& run : runs) {
+            auto text = std::make_unique<TLatex>((run.start + run.end) / 2, 1.1 * maximum,
+                                                 Form("Run %d", run.number));
+            text->SetTextAlign(21);
+            text->SetTextSize(0.025);
+            text->Draw();
+            keep.push_back(std::move(text));
+        }
+        frame->Draw("axis same");  // the axes over the boxes
+        auto legend = std::make_unique<TLegend>(0.8, 0.8, 0.9, 0.88);
         for (size_t d = 0; d < kDirections.size(); d++) {
-            graphs[d]->Draw("P");
+            if (graphs[d]->GetN() > 0) graphs[d]->Draw("P");
             legend->AddEntry(graphs[d].get(), kDirections[d], "lp");
         }
         legend->Draw();
@@ -319,6 +395,7 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
         keep.push_back(std::move(legend));
         for (auto& g : graphs) keep.push_back(std::move(g));
         canvas.SetGrid(0, 0);
+        canvas.SetBottomMargin(0.1);
     }
 
     // 2. The origins of the tracks over the minimum energy, with the fiducial circle
@@ -343,63 +420,109 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
         canvas.Print(pdf.c_str());
     }
 
-    // 3. A page per direction: the histograms of the blocks superimposed, each normalized to 1
+    // 3. Pages per run: the histograms of its blocks (at most kBlockColors.size() per page) and of the run
     std::array<double, 3> upper;
     for (size_t k = 0; k < kObservables.size(); k++) upper[k] = UpperEdge(blocks, k);
-    for (size_t d = 0; d < kDirections.size(); d++) {
-        canvas.Clear();
-        canvas.Divide(2, 2);
-        std::vector<TH1D*> legendEntries(nBlocks, nullptr);
-        for (size_t k = 0; k < kObservables.size(); k++) {
-            const auto& observable = kObservables[k];
-            canvas.cd(k + 1);
-            std::vector<std::unique_ptr<TH1D>> histograms;
-            double maximum = 0;
-            for (size_t b = 0; b < nBlocks; b++) {
-                const auto& values = blocks[b].alphas[d][k];
-                if (values.empty()) continue;
-                auto h = std::make_unique<TH1D>(Form("h%zu_%zu_%zu", d, k, b), "", observable.bins, 0,
-                                                upper[k]);
-                h->SetDirectory(nullptr);
-                for (double v : values) h->Fill(v);
-                if (h->Integral() > 0) h->Scale(1 / h->Integral());
-                h->SetLineColor(BlockColor(b, nBlocks));
-                h->SetLineWidth(2);
-                maximum = std::max(maximum, h->GetMaximum());
-                if (k == 0) legendEntries[b] = h.get();
-                histograms.push_back(std::move(h));
+    const size_t perPage = kBlockColors.size();
+    int page = 0;
+    for (const auto& run : runs) {
+        // The alphas of the whole run, each direction and observable
+        std::array<std::array<std::vector<double>, 3>, 2> all;
+        size_t runAlphas = 0;
+        for (size_t b = run.first; b < run.first + run.blocks; b++) {
+            for (size_t d = 0; d < kDirections.size(); d++) {
+                for (size_t k = 0; k < kObservables.size(); k++) {
+                    const auto& v = blocks[b].alphas[d][k];
+                    all[d][k].insert(all[d][k].end(), v.begin(), v.end());
+                }
+                runAlphas += blocks[b].alphas[d][0].size();
             }
-            if (histograms.empty()) continue;
-            const std::string title = std::string(kDirections[d]) + ": " + observable.name + " (" + fiducial +
-                                      ");" + observable.title + ";Fraction of the alphas of the block";
-            for (size_t i = 0; i < histograms.size(); i++) {
-                auto& h = *histograms[i];
-                h.SetTitle(title.c_str());
-                h.SetMaximum(1.15 * maximum);
-                h.SetMinimum(0);
-                h.Draw(i == 0 ? "hist" : "hist same");
+        }
+        for (size_t from = 0; from < run.blocks; from += perPage) {
+            const size_t to = std::min(run.blocks, from + perPage);  // blocks [from, to) of the run
+            page++;
+            canvas.Clear();
+            const std::string pageStart = Date(blocks[run.first + from].start);
+            const std::string pageEnd = Date(blocks[run.first + to - 1].end);
+            auto title = std::make_unique<TLatex>(
+                0.01, 0.975,
+                Form("Run %d: blocks %zu-%zu of %zu (%lld events each), %s - %s; %zu alphas in the run (%s)",
+                     run.number, from + 1, to, run.blocks, blockEvents, pageStart.c_str(), pageEnd.c_str(),
+                     runAlphas, fiducial.c_str()));
+            title->SetNDC();
+            title->SetTextSize(0.022);
+            title->Draw();
+            keep.push_back(std::move(title));
+            // The pads, deleted by the canvas when it is cleared (as those of Divide)
+            auto* plots = new TPad(Form("plots%d", page), "", 0, 0, 0.84, 0.95);
+            auto* side = new TPad(Form("side%d", page), "", 0.84, 0, 1, 0.95);
+            plots->SetBit(kCanDelete);
+            side->SetBit(kCanDelete);
+            plots->Draw();
+            side->Draw();
+            plots->Divide(3, 2);
+            std::vector<TH1D*> legendEntries(to - from, nullptr);
+            TH1D* runEntry = nullptr;
+            for (size_t d = 0; d < kDirections.size(); d++) {
+                for (size_t k = 0; k < kObservables.size(); k++) {
+                    const auto& observable = kObservables[k];
+                    plots->cd(1 + 3 * d + k);
+                    gPad->SetGrid();
+                    std::vector<std::unique_ptr<TH1D>> histograms;
+                    const std::string tag = Form("%d_%zu_%zu_%zu", run.number, from, d, k);
+                    for (size_t i = from; i < to; i++) {
+                        const std::string name = "b" + std::to_string(i) + "_" + tag;
+                        const auto& values = blocks[run.first + i].alphas[d][k];
+                        const int color = kBlockColors[i - from];
+                        auto h = Normalized(values, name, observable.bins, upper[k], color, 1);
+                        if (!h) continue;
+                        if (!legendEntries[i - from]) legendEntries[i - from] = h.get();
+                        histograms.push_back(std::move(h));
+                    }
+                    auto whole = Normalized(all[d][k], "run" + tag, observable.bins, upper[k], kBlack, 2);
+                    if (whole) {
+                        if (!runEntry) runEntry = whole.get();
+                        histograms.push_back(std::move(whole));
+                    }
+                    double maximum = 0;
+                    for (const auto& h : histograms) maximum = std::max(maximum, h->GetMaximum());
+                    const std::string padTitle = std::string(kDirections[d]) + ": " + observable.name + ";" +
+                                                 observable.title + ";Fraction of the alphas";
+                    auto frame = std::make_unique<TH1D>(("frame" + tag).c_str(), padTitle.c_str(),
+                                                        observable.bins, 0, upper[k]);
+                    frame->SetDirectory(nullptr);
+                    frame->SetMinimum(0);
+                    frame->SetMaximum(maximum > 0 ? 1.15 * maximum : 1);
+                    frame->GetXaxis()->SetTitleSize(0.05);
+                    frame->GetXaxis()->SetLabelSize(0.045);
+                    frame->GetYaxis()->SetTitleSize(0.05);
+                    frame->GetYaxis()->SetLabelSize(0.045);
+                    frame->Draw("axis");
+                    for (auto& h : histograms) h->Draw("hist same");
+                    keep.push_back(std::move(frame));
+                    for (auto& h : histograms) keep.push_back(std::move(h));
+                }
             }
-            for (auto& h : histograms) keep.push_back(std::move(h));
+            // The legend: the colour of each block, its start and its alphas of each direction
+            side->cd();
+            auto legend = std::make_unique<TLegend>(0.02, 0.1, 0.98, 0.9);
+            legend->SetHeader("#splitline{Block, start}{alphas down / up}");
+            legend->SetTextSize(0.07);
+            for (size_t i = from; i < to; i++) {
+                const Block& block = blocks[run.first + i];
+                if (!legendEntries[i - from]) continue;
+                const std::string start = Date(block.start, "%d/%m %H:%M");
+                legend->AddEntry(legendEntries[i - from],
+                                 Form("%d: %s, %zu / %zu", block.index, start.c_str(),
+                                      block.alphas[0][0].size(), block.alphas[1][0].size()),
+                                 "l");
+            }
+            if (runEntry) legend->AddEntry(runEntry, Form("Run %d", run.number), "l");
+            legend->Draw();
+            keep.push_back(std::move(legend));
+            canvas.cd();
+            canvas.Print(pdf.c_str());
         }
-        // The legend: the colour of each block
-        canvas.cd(4);
-        size_t entries = 0;
-        for (auto* h : legendEntries) entries += h != nullptr;
-        const int columns = static_cast<int>(std::max<size_t>(1, (entries + 24) / 25));
-        auto legend = std::make_unique<TLegend>(0.05, 0.05, 0.95, 0.95);
-        legend->SetNColumns(columns);
-        legend->SetHeader(
-            Form("%s: blocks of %lld events (alphas of the block)", kDirections[d], blockEvents));
-        for (size_t b = 0; b < nBlocks; b++) {
-            if (!legendEntries[b]) continue;
-            legend->AddEntry(legendEntries[b],
-                             Form("Run %d, %d (%zu)", blocks[b].run, blocks[b].index,
-                                  blocks[b].alphas[d][0].size()),
-                             "l");
-        }
-        legend->Draw();
-        keep.push_back(std::move(legend));
-        canvas.Print(pdf.c_str());
     }
     canvas.Print((pdf + "]").c_str());
     std::printf("\n%s written\n", pdf.c_str());

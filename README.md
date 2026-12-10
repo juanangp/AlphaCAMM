@@ -23,7 +23,7 @@ and `analysis/`.
 | `analysis/DataChain.sh` | Analysis of the data run by run: every file with `Analysis.yaml`, a dataset per run and the summary (see Data chain). |
 | `analysis/datasets/DataSet.yaml` | Dataset of a run (`TRestDataSet`): the observables of the line analysis. |
 | `analysis/datasets/DataChainSummary.C` | Summary of the runs: alphas of each direction, rates, spectra, origins, rate in time. |
-| `analysis/datasets/AlphaEvolution.C` | Evolution of the alphas inside the runs: rate, and energy, length and angle superimposed, of each direction in blocks of events (a run never mixed with another), fiducial cut to choose. |
+| `analysis/datasets/AlphaEvolution.C` | Evolution of the alphas in blocks of events of each run: rate against time (periods without data marked), energy, length and angle of the blocks superimposed per run, fiducial cut to choose. |
 | `analysis/DAQViewer.yaml` | Event display of the data files of femclient (restDAQ). |
 | `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data). |
 | `analysis/plots/CompareSim.yaml` | Reconstructed tracks of a simulation compared with the Geant4 truth. |
@@ -232,16 +232,17 @@ restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+(
 
 The evolution of the alphas inside the runs, in the same folder: each run split in blocks of consecutive
 events (5000 by default; a block never takes events of two runs, the last events of a run join the block
-before them when they are less than half a block), all the runs in the same plots, with a fiducial radius
-(mm) and a minimum energy (ADC) to choose (by default 100 mm and 1000 ADC, as `analysis/plots/Plots.yaml`).
-A table of the blocks and `AlphaEvolution.pdf`: the rate of the alphas of each direction in each block, the
-origins of the tracks over the minimum energy with the fiducial circle, and for each direction the energy,
-length and angle of every block superimposed (each normalized to 1, a colour per block from the first,
-violet, to the last, red):
+before them when they are less than half a block), with a fiducial radius (mm) and a minimum energy (ADC) to
+choose (by default 100 mm and 1000 ADC, as `analysis/plots/Plots.yaml`) and the longest gap between two
+events still counted as data taking (minutes). A table of the blocks and `AlphaEvolution.pdf`: the rate of
+the alphas of each direction against time, all the runs, with the periods without data shaded ("No data",
+not counted in the time of the blocks); the origins of the tracks over the minimum energy with the fiducial
+circle; and pages per run with the energy, length and angle of each direction of its blocks superimposed
+(each normalized to 1, at most 8 blocks per page) and of the whole run:
 
 ```bash
 restRoot -l -b -q -e \
-    '.x <path>/AlphaCAMM/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000, 100, 1000)' \
+    '.x <path>/AlphaCAMM/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000, 100, 1000, 30)' \
     2>&1 | tee evolution.log
 ```
 
