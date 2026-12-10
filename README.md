@@ -249,10 +249,11 @@ restRoot -l -b -q -e \
 `analysis/plots/PlotBlocks.sh` draws `Plots.yaml` (origins, ends, spectra, length, angle, rate) of each run
 and of each of its blocks (ranges of eventID, the parameters `firstEvent` and `lastEvent`), in
 `<datasets dir>/plots`: `Plots_Run<N>.pdf`, `Plots_Run<N>_block<NN>.pdf` and, with pdfunite,
-`Plots_Run<N>_all.pdf` (the run, then its blocks). The fiducial cut with `PLOT_OPTIONS` (plain numbers):
+`Plots_Run<N>_all.pdf` (the run, then its blocks), with the plots made at a time (8 by default: each
+restManager reads the whole dataset of its run) and the fiducial cut with `PLOT_OPTIONS` (plain numbers):
 
 ```bash
-PLOT_OPTIONS="--set fiducialRadius=80" AlphaCAMM/analysis/plots/PlotBlocks.sh <datasets dir> "70-74" 5000 \
+PLOT_OPTIONS="--set fiducialRadius=80" AlphaCAMM/analysis/plots/PlotBlocks.sh <datasets dir> "70-74" 5000 16 \
     2>&1 | tee plotblocks.log
 ```
 
