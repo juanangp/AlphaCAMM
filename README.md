@@ -23,6 +23,7 @@ and `analysis/`.
 | `analysis/DataChain.sh` | Analysis of the data run by run: every file with `Analysis.yaml`, a dataset per run and the summary (see Data chain). |
 | `analysis/datasets/DataSet.yaml` | Dataset of a run (`TRestDataSet`): the observables of the line analysis. |
 | `analysis/datasets/DataChainSummary.C` | Summary of the runs: alphas of each direction, rates, spectra, origins, rate in time. |
+| `analysis/datasets/AlphaEvolution.C` | Evolution of the alphas inside the runs: rate, energy, length and angle of each direction in blocks of events, a run never mixed with another, all the runs in the same plots. |
 | `analysis/DAQViewer.yaml` | Event display of the data files of femclient (restDAQ). |
 | `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data). |
 | `analysis/plots/CompareSim.yaml` | Reconstructed tracks of a simulation compared with the Geant4 truth. |
@@ -227,6 +228,18 @@ folder (without the second argument):
 ```bash
 restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/DataChainSummary.C+(".", "49 51 52")' \
     2>&1 | tee summary.log
+```
+
+The evolution of the alphas inside the runs, in the same folder: each run split in blocks of consecutive
+events (5000 by default; a block never takes events of two runs, the last events of a run join the block
+before them when they are less than half a block), all the runs one after the other in the same plots. A
+table of the blocks and `AlphaEvolution.pdf`: the rate and the mean energy, length and angle of the alphas
+of each direction in each block, and for each direction the energy, length and angle against the block
+(each block normalized to 1):
+
+```bash
+restRoot -l -b -q -e '.x <path>/AlphaCAMM/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000)' \
+    2>&1 | tee evolution.log
 ```
 
 The alphas are the tracks of the line analysis with the cuts of `analysis/plots/Plots.yaml` (origin in r <
