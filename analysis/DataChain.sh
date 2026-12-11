@@ -34,6 +34,7 @@ config=$(realpath "${BASH_SOURCE[0]%/*}")
 dataDir=$(realpath -m "$dataDir")
 outputDir=$(realpath -m "$outputDir")
 logs=$outputDir/logs
+readoutFile=$(realpath -m "$config/../readouts/AlphaCAMM.root")
 
 # The files of AlphaCAMM of a run (the experiment in the name: the folder may have those of other detectors)
 filePattern="_*_AlphaCAMM_*_[0-9][0-9][0-9].root"
@@ -120,9 +121,10 @@ processFile() {
     if [ ! -f "$ana.done" ]; then
         [ "$dryRun" = "1" ] || echo "Start Analysis $base (log $logs/${base}_ANA.log)"
         # The output named here as in Analysis.yaml (also with versions of rest-for-physics-toolkit that do
-        # not read a run type with "_", 241Am_Calibration, from the input name)
+        # not read a run type with "_", 241Am_Calibration, from the input name); the readout by its absolute
+        # path (restManager runs in the folder of the run)
         if execute "$logs/${base}_ANA.log" 1 restManager --c "$config/Analysis.yaml" --i "$file" \
-            --o "$ana" $ANALYSIS_OPTIONS; then
+            --o "$ana" --set readoutFile="$readoutFile" $ANALYSIS_OPTIONS; then
             [ "$dryRun" = "1" ] || [ ! -f "$ana" ] || touch "$ana.done"
         else
             echo "FAILED Analysis: $file (log $logs/${base}_ANA.log)"

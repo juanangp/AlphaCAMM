@@ -23,6 +23,7 @@ parameters:
   intWindow: 80 ns
   threshold: 50                         # ADC over the baseline, data only
   hitThreshold: 100                     # 300 for the 241Am source: slow tails of the strips at the source
+  readoutFile: "AlphaCAMM/readouts/AlphaCAMM.root"  # relative to the launch directory (parent of AlphaCAMM)
 
 manager:
   class: "TRestManager"
@@ -46,7 +47,7 @@ manager:
   readoutManager:
     class: "TRestDetectorReadoutManager"
     readouts:
-      - inputFileName: "AlphaCAMM/readouts/AlphaCAMM.root"
+      - inputFileName: "${PARAM:readoutFile}"
         instanceName: "AlphaCAMM_Readout"
         decodingName: "nominal_decoding"
 
