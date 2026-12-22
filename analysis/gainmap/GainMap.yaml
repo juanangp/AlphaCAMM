@@ -1,0 +1,97 @@
+# Gain map of the run 76 (README.md, Gain map): the readout in segments of 15 mm, each one calibrated with
+# the vertical alphas from the Micromegas of Dataset_Run76_Lines.root (GainMapDataSets.yaml; alphaEnergy: the
+# energy corrected for the fall of the gain in time, the three lines scaled to the Rn222 line, one peak of
+# 5.49 MeV, its position the median of the segment), from the folder of the datasets:
+#   restManager --c <AlphaCAMM>/analysis/gainmap/GainMap.yaml \
+#       --o <AlphaCAMM>/analysis/gainmap/GainMap_Run76.root
+# Output GainMap_Run76.root (committed, the gainMap of ../Analysis.yaml): the lines with gainMap_Energy (keV,
+# calibrated with the segment of the centre of the track) and gainMap_EnergyNoSegmentation (the whole
+# readout), and GainMap_Run76.pdf, the spectra of both for the lines and for those of the fiducial region.
+# With --i Dataset_Run76_All.root --o Dataset_Run76_GainMap.root, the map applied to every alpha of the run.
+
+parameters:
+  reference: "Dataset_Run76_Lines.root"
+  save: "GainMap_Run76.pdf"
+
+manager:
+  class: "TRestManager"
+  name: "manager"
+
+  # The selected alphas, as in GainMapDataSets.yaml
+  lineSelection:
+    class: "TRestCut"
+    conditions:
+      upwards: "tckLineAna_Downwards == -1"
+      vertical: "fabs(cos(tckLineAna_Angle)) > 0.9"
+      length: "(tckLineAna_Length > 35 && tckLineAna_Length < 40) ||
+               (tckLineAna_Length > 41 && tckLineAna_Length < 45.5) ||
+               (tckLineAna_Length > 55 && tckLineAna_Length < 61)"
+
+  # The fiducial region of AlphaCAMM/analysis/plots/Plots.yaml
+  fiducial:
+    class: "TRestCut"
+    conditions:
+      radius: "tckLineAna_OriginX * tckLineAna_OriginX + tckLineAna_OriginY * tckLineAna_OriginY < 10000"
+      energy: "tckLineAna_Energy > 1000"
+
+  dataSetProcessing:
+    class: "TRestDataSetProcessManager"
+    inputFileName: "Dataset_Run76_Lines.root"  # --i
+    outputFileName: "GainMap_Run76.root"  # --o
+
+    gainMap:
+      class: "TRestDataSetGainMap"
+      referenceFileName: "${PARAM:reference}"
+      observable: "alphaEnergy"
+      spatialObservableX: "meanX"
+      spatialObservableY: "meanY"
+      # Segments of 15 mm over the strips (+-123 mm), an edge at Y = 0 (gain step of 20 % from -6 to +6
+      # mm); the outer ones have few alphas (fiducial r < 100 mm)
+      splitX: [-123, -105, -90, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 90, 105, 123]
+      splitY: [-123, -105, -90, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 90, 105, 123]
+      range: [200000, 700000]
+      nBins: 500
+      # The position of the line: the median of the segment (its peak range, the whole spectrum), robust
+      # with 50-300 alphas per segment where the fits fluctuate
+      peakEstimator: "median"
+      peaks:
+        - {energy: "5.49 MeV", range: [200000, 700000]}  # Rn222; Po218 and Po214 scaled to it
+      # Segments with fewer alphas: calibrated with their valid neighbours (the gain changes by 20 % between
+      # regions, the whole readout is far from them)
+      minEntries: 50
+      fillRejected: true
+
+  # Spectra of the output dataset (no inputFileName): segments against the whole readout
+  gainMapPlots:
+    class: "TRestAnalysisPlot"
+    previewPlot: false
+    canvasSize: [1400, 600]
+    canvasDivisions: [2, 1]
+    save: "${PARAM:save}"
+    plots:
+      - name: "Lines"
+        title: "Vertical alphas from the Micromegas (Rn222, Po218, Po214)"
+        xLabel: "Energy (keV)"
+        yLabel: "Counts"
+        legend: true
+        histos:
+          - name: "Segments"
+            cuts: ["lineSelection"]
+            variables: [{name: "gainMap_Energy", range: [3000, 10000], nBins: 280}]
+          - name: "No segmentation"
+            cuts: ["lineSelection"]
+            variables: [{name: "gainMap_EnergyNoSegmentation", range: [3000, 10000], nBins: 280}]
+            lineColor: "kRed+1"
+      - name: "Fiducial"
+        title: "Alphas of the fiducial region"
+        xLabel: "Energy (keV)"
+        yLabel: "Counts"
+        legend: true
+        histos:
+          - name: "Segments"
+            cuts: ["fiducial"]
+            variables: [{name: "gainMap_Energy", range: [3000, 10000], nBins: 280}]
+          - name: "No segmentation"
+            cuts: ["fiducial"]
+            variables: [{name: "gainMap_EnergyNoSegmentation", range: [3000, 10000], nBins: 280}]
+            lineColor: "kRed+1"

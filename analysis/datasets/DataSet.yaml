@@ -11,5 +11,5 @@
 dataSet:
   class: "TRestDataSet"
   filePattern: "R*_ANA_*.root"  # replaced by the fourth argument of the macro
-  observables: ["tckLineAna_*", "rawToSignal_NSignalsRejected"]
+  observables: ["tckLineAna_*", "trackGainMap_*", "rawToSignal_NSignalsRejected"]
   outputFileName: "Dataset.root"  # replaced by the third argument of the macro

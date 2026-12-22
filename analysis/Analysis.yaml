@@ -1,7 +1,7 @@
 # Reconstruction and analysis of the alpha tracks (legacy alphacamm-analysis/alphaAna.rml), from raw
 # signals: the data of the DAQ or a simulation (../simulations/Geant4ToRaw.yaml):
 #   restManager --c Analysis.yaml --i Run00052_OpenLoopRings_AlphaCAMM_Background_001.root
-#   restManager --c Analysis.yaml --i "Run00052_OpenLoopRings_AlphaCAMM_Background_*.root"   # all the subruns
+#   (one file: restManager reads no wildcards in --i; every file of the runs with DataChain.sh)
 #   restManager --c Analysis.yaml --i R00001_RAW_Po210_sample_AlphaCAMM.root --set input=simulation
 # input: the format of the input files:
 #   femdaq:     the FEMDAQ files of the DAQ, Run<run>_<tag>_AlphaCAMM_<type>_<subrun>.root (output
@@ -15,7 +15,9 @@
 # The simulation has whole signals with their baseline and noise: rawToSignal subtracts the baseline of each
 # signal and keeps the points over its noise.
 # Reconstruction: --set recoDriftVelocity=... --set intWindow=... --set hitThreshold=... (see signalToHits and
-# timeProjection). The experiment is written literally in inputFormat, so that a run type with "_" (e.g.
+# timeProjection). The data: the energy of each hit corrected with the gain map of the readout, gainMap
+# (gainmap/GainMap_Run76.root by default, --set gainMap=<file>; trackGainMap); the simulation has a uniform
+# gain. The experiment is written literally in inputFormat, so that a run type with "_" (e.g.
 # 241Am_Calibration) is read from the input name (otherwise the "_" could be in the tag or in the type).
 parameters:
   input: "femdaq"
@@ -24,6 +26,7 @@ parameters:
   threshold: 50                         # ADC over the baseline, data only
   hitThreshold: 100                     # 300 for the 241Am source: slow tails of the strips at the source
   readoutFile: "AlphaCAMM/readouts/AlphaCAMM.root"  # relative to the launch directory (parent of AlphaCAMM)
+  gainMap: "AlphaCAMM/analysis/gainmap/GainMap_Run76.root"  # data only, relative to the launch directory
 
 manager:
   class: "TRestManager"
@@ -132,5 +135,10 @@ manager:
         signalToHits: *signalToHits
         timeProjection: *timeProjection
         hitsToTrack: *hitsToTrack
+        trackGainMap:                  # the energy of each hit corrected with the gain map of the readout
+          class: "TRestTrackGainMapProcess"   # (+-20 % between regions; README.md, Gain map): slope at its
+          gainMap: "${PARAM:gainMap}"  # position / slope of the whole readout, the missing coordinate of
+          projections: ["XZ", "YZ"]    # each strip from the main track of the other projection
+          observables: ["CorrectedEnergyFraction", "MeanCorrection"]
         trackLinearization: *trackLinearization
         tckLineAna: *tckLineAna

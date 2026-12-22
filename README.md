@@ -21,6 +21,8 @@ and `analysis/`.
 | `simulations/AmplificationResponse.yaml` | restGarfield: amplification response in the CST field map of a unit cell of the microbulk (`--set amplification=fieldMap` of `Geant4ToRaw.yaml`). |
 | `analysis/Analysis.yaml` | Alpha track analysis (track linearization and line analysis) of raw signals: data (`--set input=femdaq`, default) or simulation (`--set input=simulation`). |
 | `analysis/DataChain.sh` | Analysis of the data run by run: every file with `Analysis.yaml`, a dataset per run and the summary (see Data chain). |
+| `analysis/gainmap/GainMap_Run76.root` | Gain map of the readout (run 76), applied to the hits of the data by `Analysis.yaml` (committed; see Gain map). |
+| `analysis/gainmap/GainMapDataSets.yaml`, `GainMap.yaml` | The datasets and the gain map of run 76 (`TRestDataSetGainMap`). |
 | `analysis/datasets/DataSet.yaml` | Dataset of a run (`TRestDataSet`): the observables of the line analysis. |
 | `analysis/datasets/DataChainSummary.C` | Summary of the runs: alphas of each direction, rates, spectra, origins, rate in time. |
 | `analysis/datasets/AlphaEvolution.C` | Rate of the alphas (all and each direction, alphas/cm2/s over the fiducial area) against time in blocks of events of each run (runs on the upper axis, periods without data marked), fiducial cut to choose, linear or logarithmic rate axis. |
@@ -29,7 +31,7 @@ and `analysis/`.
 | `analysis/plots/PlotBlocks.sh` | `Plots.yaml` of each run, whole and in blocks of events (the evolution of the observables inside the runs). |
 | `analysis/plots/CompareSim.yaml` | Reconstructed tracks of a simulation compared with the Geant4 truth. |
 
-The materials and the transport tables of the gas (`ArIso.root`, medium `Ar99_iC4H10_1`) are those of
+The materials and the transport tables of the gas (`ArIso.root`, medium `Ar98_iC4H10_2`) are those of
 [rest-common-materials](https://github.com/rest-for-physics-toolkit/rest-common-materials) and
 [rest-common-transport](https://github.com/rest-for-physics-toolkit/rest-common-transport), read by URL
 (downloaded once and cached in `$REST_HOME/.rest/download`). The readout is `readouts/AlphaCAMM.root`
@@ -153,6 +155,7 @@ loop, 1070 mbar, 195 V/cm):
 | `gain` | 12.2 | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | 74.8 ADC/keV of the 222Rn line at the start of run 76 (energies corrected with its gain map) |
 | `recoDriftVelocity` | 24 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; other runs in the table below) |
 | `intWindow` | 40 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
+| `gainMap` | `analysis/gainmap/GainMap_Run76.root` | parameter of `analysis/Analysis.yaml` (`trackGainMap`, data only) | the vertical alphas of run 76 (see Gain map) |
 | `hitThreshold` | 100 ADC | parameter of `analysis/Analysis.yaml` (`signalToHits`) | 300 for the 241Am source runs: the strips at the source have slow tails (~3 us) that gave hits beyond the cathode |
 
 The reconstruction velocity is tuned so that the length of the alphas of an isotropic source does not depend
@@ -228,14 +231,42 @@ DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 2>&
    `datasets/DataChainSummary.pdf`.
 
 `STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=20"` passes
-options to `Analysis.yaml`. The runs with other parameters (the table of velocities above) are analysed
-apart with `STEP=files`, then the datasets of all of them together; e.g. runs 54-59, 62 and 70-71:
+options to `Analysis.yaml`, `GAIN_MAP=<file>` another gain map (`analysis/gainmap/GainMap_Run76.root` by
+default, see Gain map). To analyse the runs again (e.g. after a change of the parameters), a new output
+folder, or the `.done` of the files deleted.
+
+The runs with other parameters (the table of velocities above) are analysed apart with `STEP=files`, then
+the datasets of all of them together; e.g. runs 54-59, 62 and 70-71:
 
 ```bash
 STEP=files ANALYSIS_OPTIONS="--set hitThreshold=300 --set recoDriftVelocity=29mm/us" \
     AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-59 62" 2>&1 | tee chain_54_59_62.log
 STEP=files AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "70-71" 2>&1 | tee chain_70_71.log
 STEP=datasets AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-59 62 70-71" 2>&1 \
+    | tee chain_datasets.log
+```
+
+All the runs, each group with its parameters (the table of velocities), several groups at a time with fewer
+files each (FEMDAQ files are read in one thread):
+
+```bash
+set -o pipefail
+printf '%s\n' \
+    "54-59 62|--set hitThreshold=300 --set recoDriftVelocity=29mm/us" \
+    "60|--set hitThreshold=300 --set recoDriftVelocity=30mm/us" \
+    "61|--set hitThreshold=300 --set recoDriftVelocity=31.4mm/us" \
+    "63-64|--set hitThreshold=300 --set recoDriftVelocity=27.8mm/us" \
+    "65|--set hitThreshold=300 --set recoDriftVelocity=24.6mm/us" \
+    "67|--set hitThreshold=300 --set recoDriftVelocity=25.8mm/us" \
+    "68|--set recoDriftVelocity=24.4mm/us" \
+    "70-74 76|" | {
+    while IFS='|' read -r runs options; do
+        STEP=files ANALYSIS_OPTIONS="$options" AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> \
+            "$runs" 8 2>&1 | tee "chain_${runs// /_}.log" &
+    done
+    wait          # in the same subshell as the loop (a pipe), so the datasets start when all have ended
+}
+STEP=datasets AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-65 67-68 70-74 76" 2>&1 \
     | tee chain_datasets.log
 ```
 
@@ -292,6 +323,40 @@ the readout). For each run the table gives its files, start, hours, events, and 
 with their rate per hour and its statistical error; the PDF has the rate of each run, the spectra of all the
 runs (rate per bin), the rate against time and a page per run (origins with the fiducial ring, energy,
 length, angle, length against energy).
+
+## Gain map
+
+The energy resolution of the data is dominated by the gain of the Micromegas: +-20 % between regions of the
+readout (a step of 20 % from Y = -6 to +6 mm), and in run 76 a fall of 12.5 % along the run (time constant
+23.9 h, the same for every line). `analysis/Analysis.yaml` corrects the energy of each hit of the data with
+the gain map of the readout (`TRestTrackGainMapProcess`, `gainMap`): the calibration of the segment at its
+position relative to that of the whole readout, the missing coordinate of each strip from the main track of
+the other projection (an alpha crosses regions of different gain). The energies keep the scale of the whole
+readout (ADC); the simulation has a uniform gain.
+
+`analysis/gainmap/GainMap_Run76.root` is the map of the 222Rn run 76 (closed loop, 3.3e6 events): segments of
+15 mm, calibrated with the vertical alphas (|cos| > 0.9) from the Micromegas towards the cathode
+(`Downwards == -1`), whose energy is deposited near a point of the readout, of the three lines separated by
+their length (Rn222 35-40 mm, Po218 41-45.5 mm, Po214 55-61 mm; 7.50e4, 7.48e4 and 7.43e4 ADC/MeV at the
+start of the run, linear within 1 %), scaled to the Rn222 line, the energy corrected for the fall in time.
+The position of the line in each segment is its median (robust with 50-300 alphas, where the fits
+fluctuate); the segments with fewer than 50 alphas (48 of 256, at the edges) have the mean calibration of
+their valid neighbours (37) or that of the whole readout. Applied to the alphas of run 76 (68 % half widths,
+per event: Rn222 / Po218 / Po214 upwards 5.4 / 7.2 / 6.9 %, Po218 / Po214 downwards 7.4 / 8.7 %, against 6.1
+/ 8.0 / 8.0 / 7.8 / 9.3 % with segments of 30 mm and fits); per hit 0.2-0.7 points better than per event, the
+most for the inclined tracks. Measured and applied on the same run: the improvement on other runs is to be
+checked.
+
+The map of run 76, from the folder of its dataset (`Dataset_Run76.root` of the Data chain, analysed without
+gain map: before 2026-12-23, with sampling 40 ns, the same hits and tracks):
+
+```bash
+set -o pipefail
+gm=<path>/AlphaCAMM/analysis/gainmap
+restRoot -l -b -q -e "REST_GenerateDataSet(\"$gm/GainMapDataSets.yaml\", \"lines\",
+    \"Dataset_Run76_Lines.root\", \"Dataset_Run76.root\")" 2>&1 | tee dataset_lines.log &&
+restManager --c $gm/GainMap.yaml --o $gm/GainMap_Run76.root 2>&1 | tee gainmap.log    # and GainMap_Run76.pdf
+```
 
 ## Sources
 

@@ -1,4 +1,6 @@
 *.root
 # Readout (readouts/generate.sh)
 !readouts/*.root
+# Gain map of the readout (analysis/gainmap/GainMap.yaml)
+!analysis/gainmap/GainMap_Run76.root
 *.log
