@@ -2,18 +2,23 @@
 // DataSet.yaml) split in blocks of consecutive events (5000 by default). A block never takes events of two
 // runs: the last events of a run join the block before them when they are less than half a block. The
 // alphas are the tracks of the line analysis with the origin inside the fiducial radius and the energy over
-// the minimum (arguments; by default those of ../plots/Plots.yaml, 100 mm and 1000 ADC), split by their
-// direction along the drift axis (tckLineAna_Downwards: downwards, e.g. from the cathode, or upwards, e.g.
-// from the readout). A table of the blocks and AlphaEvolution.pdf: the rate of the alphas of each direction
-// against time, all the runs (their numbers on the upper axis), a point per block (its time span), the
-// periods without data shaded ("No data": between the runs, and inside a run two consecutive events further
-// apart than the maximum gap, an argument, 30 minutes by default; not counted in the time of the blocks).
-// The spectra, lengths, angles... of the blocks: ../plots/PlotBlocks.sh (Plots.yaml of each block).
+// the minimum (arguments; by default those of ../plots/Plots.yaml, 100 mm and 1000 ADC): all of them (All,
+// as the rate of Plots.yaml, the unknown direction included) and split by their direction along the drift
+// axis (tckLineAna_Downwards: downwards, e.g. from the cathode, or upwards, e.g. from the readout). A table
+// of the blocks and AlphaEvolution.pdf: the rate of all the alphas and of each direction against time, all
+// the runs (their numbers on the upper axis), a point per block (its time span), the periods without data
+// shaded ("No data": between the runs, and inside a run two consecutive events further apart than the
+// maximum gap, an argument, 30 minutes by default; not counted in the time of the blocks), the rate axis
+// linear or logarithmic (an argument). The spectra, lengths, angles... of the blocks:
+// ../plots/PlotBlocks.sh (Plots.yaml of each block).
 // Launched in the folder of the datasets (<output dir>/datasets of DataChain.sh), with the runs (numbers
 // separated by spaces; empty: all those of the folder), the events per block, the fiducial radius (mm), the
-// minimum energy (ADC) and the maximum gap (minutes):
+// minimum energy (ADC), the maximum gap (minutes), the output file and the logarithmic rate axis
+// (true/false):
 //   restRoot -l -b -q -e \
 //       '.x <AlphaCAMM>/analysis/datasets/AlphaEvolution.C+(".", "70 71 72 73 74", 5000, 100, 1000, 30)'
+//   macro=<AlphaCAMM>/analysis/datasets/AlphaEvolution.C
+//   restRoot -l -b -q -e ".x $macro+(\".\", \"\", 5000, 100, 1000, 30, \"AlphaEvolution_log.pdf\", true)"
 // The events of a run are taken in the order of its dataset (its files in order, each in time order).
 
 #include <ROOT/RDataFrame.hxx>
@@ -44,8 +49,10 @@
 
 namespace {
 
-const std::array<const char*, 2> kDirections = {"Downwards", "Upwards"};
-const std::array<int, 2> kDirectionColors = {kBlue + 1, kRed + 1};
+// The alphas of each direction, then all of them (the unknown direction included)
+const std::array<const char*, 3> kSeries = {"Downwards", "Upwards", "All"};
+const std::array<int, 3> kSeriesColors = {kBlue + 1, kRed + 1, kBlack};
+const size_t kAll = 2;
 
 std::string Date(double unixSeconds) {
     const std::time_t t = static_cast<std::time_t>(unixSeconds);
@@ -54,12 +61,12 @@ std::string Date(double unixSeconds) {
     return text;
 }
 
-// A block of consecutive events of a run, and the energy, length and angle of its alphas of each direction
+// A block of consecutive events of a run, and the energy, length and angle of its alphas of each series
 struct Block {
     int run = 0, index = 0;  // index: the block in its run, from 1
     long long events = 0;
     double start = 0, end = 0, seconds = 0;  // seconds: end - start without the gaps inside
-    std::array<std::array<std::vector<double>, 3>, 2> alphas;
+    std::array<std::array<std::vector<double>, 3>, kSeries.size()> alphas;
     double Hours() const { return seconds / 3600; }
 };
 
@@ -137,9 +144,11 @@ bool ReadRun(const std::string& fileName, int number, long long blockEvents, dou
         block.events++;
         block.run = number;
         block.index = static_cast<int>(b) + 1;
-        if ((*direction)[i] == 0 || (*values[0])[i] <= minEnergy) continue;
+        if ((*values[0])[i] <= minEnergy) continue;
         const double xi = (*x)[i], yi = (*y)[i];
         if (xi * xi + yi * yi >= radius * radius) continue;
+        for (size_t k = 0; k < values.size(); k++) block.alphas[kAll][k].push_back((*values[k])[i]);
+        if ((*direction)[i] == 0) continue;
         const int d = (*direction)[i] > 0 ? 0 : 1;
         for (size_t k = 0; k < values.size(); k++) block.alphas[d][k].push_back((*values[k])[i]);
     }
@@ -161,7 +170,7 @@ double Mean(const std::vector<double>& values) {
     return values.empty() ? 0 : sum / values.size();
 }
 
-// The rate of the alphas of a direction in a block (per hour) and its statistical error
+// The rate of the alphas of a series in a block (per hour) and its statistical error
 std::pair<double, double> Rate(const Block& block, size_t d) {
     const double hours = block.Hours(), n = block.alphas[d][0].size();
     if (hours <= 0) return {0, 0};
@@ -172,7 +181,8 @@ std::pair<double, double> Rate(const Block& block, size_t d) {
 
 void AlphaEvolution(const std::string& directory = ".", const std::string& runList = "",
                     long long blockEvents = 5000, double fiducialRadius = 100, double minEnergy = 1000,
-                    double maxGapMinutes = 30, const std::string& outputFileName = "AlphaEvolution.pdf") {
+                    double maxGapMinutes = 30, const std::string& outputFileName = "AlphaEvolution.pdf",
+                    bool logScale = false) {
     gStyle->SetOptStat(0);
     if (blockEvents <= 0 || fiducialRadius <= 0 || maxGapMinutes <= 0) {
         std::printf("The events per block, the fiducial radius and the maximum gap must be positive\n");
@@ -221,17 +231,17 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     std::printf("\nBlocks of %lld events (a run never mixed with another). Alphas: origin in r < %g mm,\n"
                 "energy > %g ADC. Hours: the time of the block without the gaps of more than %g minutes;\n"
                 "rates per hour with their statistical error, mean energy (ADC), length (mm) and angle\n"
-                "(rad).\n\n",
+                "(rad). All: both directions and the unknown one.\n\n",
                 blockEvents, fiducialRadius, minEnergy, maxGapMinutes);
     std::printf("%5s %5s %7s  %-16s %6s", "Run", "Block", "Events", "Start (UTC)", "Hours");
-    for (const char* name : kDirections) {
+    for (const char* name : kSeries) {
         std::printf("  %-9s %6s %-16s %8s %6s %6s", name, "N", "rate/h", "<E>", "<L>", "<ang>");
     }
     std::printf("\n");
     for (const auto& block : blocks) {
         std::printf("%5d %5d %7lld  %-16s %6.2f", block.run, block.index, block.events,
                     Date(block.start).c_str(), block.Hours());
-        for (size_t d = 0; d < kDirections.size(); d++) {
+        for (size_t d = 0; d < kSeries.size(); d++) {
             const auto rate = Rate(block, d);
             std::printf("  %-9s %6zu %-16s %8.3g %6.3g %6.3g", "", block.alphas[d][0].size(),
                         Form("%.3g +- %.2g", rate.first, rate.second), Mean(block.alphas[d][0]),
@@ -245,28 +255,33 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
                     (gap.second - gap.first) / 3600);
     }
 
-    // The rate against time, each direction, the periods without data shaded, the runs on the upper axis
+    // The rate against time, each series, the periods without data shaded, the runs on the upper axis
     TCanvas canvas("canvas", "", 1600, 900);
     canvas.SetGrid();
+    canvas.SetLogy(logScale);
     canvas.SetTopMargin(0.13);
     canvas.SetBottomMargin(0.12);
     std::vector<std::unique_ptr<TObject>> keep;
-    std::array<std::unique_ptr<TGraphErrors>, 2> graphs;
-    double maximum = 0;
-    for (size_t d = 0; d < kDirections.size(); d++) {
+    std::array<std::unique_ptr<TGraphErrors>, kSeries.size()> graphs;
+    double maximum = 0, minimum = 0;  // minimum: the lowest positive rate (minus its error, if positive)
+    for (size_t d = 0; d < kSeries.size(); d++) {
         graphs[d] = std::make_unique<TGraphErrors>();
         for (const auto& block : blocks) {
             if (block.seconds <= 0) continue;
             const auto rate = Rate(block, d);
+            if (logScale && rate.first <= 0) continue;  // no point at 0 on a logarithmic axis
             const int n = graphs[d]->GetN();
             graphs[d]->SetPoint(n, (block.start + block.end) / 2, rate.first);
             graphs[d]->SetPointError(n, (block.end - block.start) / 2, rate.second);
             maximum = std::max(maximum, rate.first + rate.second);
+            if (rate.first <= 0) continue;
+            const double low = rate.first > rate.second ? rate.first - rate.second : rate.first;
+            minimum = minimum > 0 ? std::min(minimum, low) : low;
         }
         graphs[d]->SetMarkerStyle(20 + d);
         graphs[d]->SetMarkerSize(0.8);
-        graphs[d]->SetMarkerColor(kDirectionColors[d]);
-        graphs[d]->SetLineColor(kDirectionColors[d]);
+        graphs[d]->SetMarkerColor(kSeriesColors[d]);
+        graphs[d]->SetLineColor(kSeriesColors[d]);
     }
     const double margin = std::max(60., 0.02 * (last - first));
     const double x0 = first - margin, x1 = last + margin;
@@ -277,19 +292,28 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     frame->GetXaxis()->SetTimeOffset(0, "gmt");
     frame->GetXaxis()->SetLabelOffset(0.02);
     frame->GetXaxis()->SetTitleOffset(1.4);
-    const double y1 = maximum > 0 ? 1.15 * maximum : 1;
-    frame->SetMinimum(0);
+    // The rate axis: from 0 (linear) or half the lowest positive rate (logarithmic) to above the highest
+    double y0 = 0, y1 = maximum > 0 ? 1.15 * maximum : 1;
+    if (logScale) {
+        y0 = minimum > 0 ? 0.5 * minimum : 0.1;
+        y1 = maximum > y0 ? 2 * maximum : 10 * y0;
+    }
+    // The rate at a fraction of the height of the axis (0: bottom, 1: top), linear or logarithmic
+    auto axisY = [logScale, y0, y1](double fraction) {
+        return logScale ? y0 * std::pow(y1 / y0, fraction) : y0 + fraction * (y1 - y0);
+    };
+    frame->SetMinimum(y0);
     frame->SetMaximum(y1);
     frame->Draw("axis");
     // The periods without data, "No data" written in those wide enough
     for (const auto& gap : gaps) {
-        auto box = std::make_unique<TBox>(gap.first, 0, gap.second, y1);
+        auto box = std::make_unique<TBox>(gap.first, y0, gap.second, y1);
         box->SetFillColor(kGray);
         box->SetFillStyle(1001);
         box->Draw();
         keep.push_back(std::move(box));
         if (gap.second - gap.first < 0.015 * (x1 - x0)) continue;
-        auto text = std::make_unique<TLatex>((gap.first + gap.second) / 2, 0.5 * y1, "No data");
+        auto text = std::make_unique<TLatex>((gap.first + gap.second) / 2, axisY(0.5), "No data");
         text->SetTextAlign(22);
         text->SetTextAngle(90);
         text->SetTextSize(0.03);
@@ -303,7 +327,7 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     const double top = 1 - canvas.GetTopMargin();
     for (const auto& run : runs) {
         for (double t : {run.start, run.end}) {
-            auto tick = std::make_unique<TLine>(t, y1, t, 0.96 * y1);
+            auto tick = std::make_unique<TLine>(t, y1, t, axisY(0.96));
             tick->SetLineWidth(2);
             tick->Draw();
             keep.push_back(std::move(tick));
@@ -327,10 +351,10 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     title->SetNDC();
     title->SetTextSize(0.035);
     title->Draw();
-    auto legend = std::make_unique<TLegend>(0.8, 0.76, 0.9, 0.85);
-    for (size_t d = 0; d < kDirections.size(); d++) {
+    auto legend = std::make_unique<TLegend>(0.8, 0.72, 0.9, 0.85);
+    for (size_t d = 0; d < kSeries.size(); d++) {
         if (graphs[d]->GetN() > 0) graphs[d]->Draw("P");
-        legend->AddEntry(graphs[d].get(), kDirections[d], "lp");
+        legend->AddEntry(graphs[d].get(), kSeries[d], "lp");
     }
     legend->Draw();
     canvas.Print(outputFileName.c_str());
