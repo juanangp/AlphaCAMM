@@ -6,11 +6,11 @@
 // as the rate of Plots.yaml, the unknown direction included) and split by their direction along the drift
 // axis (tckLineAna_Downwards: downwards, e.g. from the cathode, or upwards, e.g. from the readout). A table
 // of the blocks and AlphaEvolution.pdf: the rate of all the alphas and of each direction against time, all
-// the runs (their numbers on the upper axis), a point per block (its time span), the periods without data
-// shaded ("No data": between the runs, and inside a run two consecutive events further apart than the
-// maximum gap, an argument, 30 minutes by default; not counted in the time of the blocks), the rate axis
-// linear or logarithmic (an argument). The spectra, lengths, angles... of the blocks:
-// ../plots/PlotBlocks.sh (Plots.yaml of each block).
+// the runs (their numbers on the upper axis), a point per block (its time span; the rate in alphas per cm2
+// per second, over the fiducial area pi r^2), the periods without data shaded ("No data": between the runs,
+// and inside a run two consecutive events further apart than the maximum gap, an argument, 30 minutes by
+// default; not counted in the time of the blocks), the rate axis linear or logarithmic (an argument). The
+// spectra, lengths, angles... of the blocks: ../plots/PlotBlocks.sh (Plots.yaml of each block).
 // Launched in the folder of the datasets (<output dir>/datasets of DataChain.sh), with the runs (numbers
 // separated by spaces; empty: all those of the folder), the events per block, the fiducial radius (mm), the
 // minimum energy (ADC), the maximum gap (minutes), the output file and the logarithmic rate axis
@@ -31,6 +31,7 @@
 #include <TLegend.h>
 #include <TLine.h>
 #include <TList.h>
+#include <TMath.h>
 #include <TRestDataSet.h>
 #include <TStyle.h>
 #include <TSystemDirectory.h>
@@ -170,11 +171,12 @@ double Mean(const std::vector<double>& values) {
     return values.empty() ? 0 : sum / values.size();
 }
 
-// The rate of the alphas of a series in a block (per hour) and its statistical error
-std::pair<double, double> Rate(const Block& block, size_t d) {
-    const double hours = block.Hours(), n = block.alphas[d][0].size();
-    if (hours <= 0) return {0, 0};
-    return {n / hours, std::sqrt(n) / hours};
+// The rate of the alphas of a series in a block per unit area and time (alphas/cm2/s, area in cm2) and its
+// statistical error
+std::pair<double, double> Rate(const Block& block, size_t d, double area) {
+    const double exposure = block.seconds * area, n = block.alphas[d][0].size();
+    if (exposure <= 0) return {0, 0};
+    return {n / exposure, std::sqrt(n) / exposure};
 }
 
 }  // namespace
@@ -201,6 +203,7 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
                                      }),
                       numbers.end());
     }
+    const double area = TMath::Pi() * fiducialRadius * fiducialRadius / 100;  // cm2, the fiducial circle
     std::vector<Block> blocks;
     std::vector<Run> runs;
     const double maxGap = 60 * maxGapMinutes;  // s
@@ -230,20 +233,21 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     // Table
     std::printf("\nBlocks of %lld events (a run never mixed with another). Alphas: origin in r < %g mm,\n"
                 "energy > %g ADC. Hours: the time of the block without the gaps of more than %g minutes;\n"
-                "rates per hour with their statistical error, mean energy (ADC), length (mm) and angle\n"
-                "(rad). All: both directions and the unknown one.\n\n",
-                blockEvents, fiducialRadius, minEnergy, maxGapMinutes);
+                "rates in alphas/cm2/s (over the fiducial area, %.4g cm2) with their statistical error,\n"
+                "mean energy (ADC), length (mm) and angle (rad). All: both directions and the unknown\n"
+                "one.\n\n",
+                blockEvents, fiducialRadius, minEnergy, maxGapMinutes, area);
     std::printf("%5s %5s %7s  %-16s %6s", "Run", "Block", "Events", "Start (UTC)", "Hours");
     for (const char* name : kSeries) {
-        std::printf("  %-9s %6s %-16s %8s %6s %6s", name, "N", "rate/h", "<E>", "<L>", "<ang>");
+        std::printf("  %-9s %6s %-20s %8s %6s %6s", name, "N", "alphas/cm2/s", "<E>", "<L>", "<ang>");
     }
     std::printf("\n");
     for (const auto& block : blocks) {
         std::printf("%5d %5d %7lld  %-16s %6.2f", block.run, block.index, block.events,
                     Date(block.start).c_str(), block.Hours());
         for (size_t d = 0; d < kSeries.size(); d++) {
-            const auto rate = Rate(block, d);
-            std::printf("  %-9s %6zu %-16s %8.3g %6.3g %6.3g", "", block.alphas[d][0].size(),
+            const auto rate = Rate(block, d, area);
+            std::printf("  %-9s %6zu %-20s %8.3g %6.3g %6.3g", "", block.alphas[d][0].size(),
                         Form("%.3g +- %.2g", rate.first, rate.second), Mean(block.alphas[d][0]),
                         Mean(block.alphas[d][1]), Mean(block.alphas[d][2]));
         }
@@ -268,7 +272,7 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
         graphs[d] = std::make_unique<TGraphErrors>();
         for (const auto& block : blocks) {
             if (block.seconds <= 0) continue;
-            const auto rate = Rate(block, d);
+            const auto rate = Rate(block, d, area);
             if (logScale && rate.first <= 0) continue;  // no point at 0 on a logarithmic axis
             const int n = graphs[d]->GetN();
             graphs[d]->SetPoint(n, (block.start + block.end) / 2, rate.first);
@@ -285,7 +289,7 @@ void AlphaEvolution(const std::string& directory = ".", const std::string& runLi
     }
     const double margin = std::max(60., 0.02 * (last - first));
     const double x0 = first - margin, x1 = last + margin;
-    auto frame = std::make_unique<TH1D>("rateFrame", ";Date (UTC);Alphas per hour", 100, x0, x1);
+    auto frame = std::make_unique<TH1D>("rateFrame", ";Date (UTC);Alphas cm^{-2} s^{-1}", 100, x0, x1);
     frame->SetDirectory(nullptr);
     frame->GetXaxis()->SetTimeDisplay(1);
     frame->GetXaxis()->SetTimeFormat("#splitline{%d/%m}{%H:%M}%F1970-01-01 00:00:00");

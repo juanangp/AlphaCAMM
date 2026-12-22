@@ -23,7 +23,7 @@ and `analysis/`.
 | `analysis/DataChain.sh` | Analysis of the data run by run: every file with `Analysis.yaml`, a dataset per run and the summary (see Data chain). |
 | `analysis/datasets/DataSet.yaml` | Dataset of a run (`TRestDataSet`): the observables of the line analysis. |
 | `analysis/datasets/DataChainSummary.C` | Summary of the runs: alphas of each direction, rates, spectra, origins, rate in time. |
-| `analysis/datasets/AlphaEvolution.C` | Rate of the alphas (all and each direction) against time in blocks of events of each run (runs on the upper axis, periods without data marked), fiducial cut to choose, linear or logarithmic rate axis. |
+| `analysis/datasets/AlphaEvolution.C` | Rate of the alphas (all and each direction, alphas/cm2/s over the fiducial area) against time in blocks of events of each run (runs on the upper axis, periods without data marked), fiducial cut to choose, linear or logarithmic rate axis. |
 | `analysis/DAQViewer.yaml` | Event display of the data files of femclient (restDAQ). |
 | `analysis/plots/Plots.yaml` | Plots of the track analysis: origin, end, spectra, length, angle and rate (simulation or data); fiducial cut and range of events as parameters. |
 | `analysis/plots/PlotBlocks.sh` | `Plots.yaml` of each run, whole and in blocks of events (the evolution of the observables inside the runs). |
@@ -235,12 +235,12 @@ The evolution of the alphas inside the runs: each run split in blocks of consecu
 default; a block never takes events of two runs, the last events of a run join the block before them when
 they are less than half a block). `analysis/datasets/AlphaEvolution.C`, in the folder of the datasets, gives
 the rate of all the alphas (All, as the rate of `analysis/plots/Plots.yaml`, the unknown direction
-included) and of each direction against time, all the runs (their numbers on the upper axis), a point per
-block, the periods without data shaded ("No data": between the runs, or more than the maximum gap in minutes
-between two events, not counted in the time of the blocks), and a table of the blocks; with a fiducial
-radius (mm) and a minimum energy (ADC) to choose (by default 100 mm and 1000 ADC, as
-`analysis/plots/Plots.yaml`). The last two arguments are the output file and a logarithmic rate axis
-(`false` by default):
+included) and of each direction against time, in alphas/cm2/s over the fiducial area (pi r^2), all the runs
+(their numbers on the upper axis), a point per block, the periods without data shaded ("No data": between
+the runs, or more than the maximum gap in minutes between two events, not counted in the time of the
+blocks), and a table of the blocks; with a fiducial radius (mm) and a minimum energy (ADC) to choose (by
+default 100 mm and 1000 ADC, as `analysis/plots/Plots.yaml`). The last two arguments are the output file
+and a logarithmic rate axis (`false` by default):
 
 ```bash
 restRoot -l -b -q -e \
