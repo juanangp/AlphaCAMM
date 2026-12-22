@@ -19,8 +19,8 @@
 # 241Am_Calibration) is read from the input name (otherwise the "_" could be in the tag or in the type).
 parameters:
   input: "femdaq"
-  recoDriftVelocity: 12 mm/us           # run 70 (closed loop, 195 V/cm); run 59 (open loop, 139 V/cm): 14.5
-  intWindow: 80 ns
+  recoDriftVelocity: 24 mm/us           # run 70 (closed loop, 195 V/cm); run 59 (open loop, 139 V/cm): 29
+  intWindow: 40 ns
   threshold: 50                         # ADC over the baseline, data only
   hitThreshold: 100                     # 300 for the 241Am source: slow tails of the strips at the source
   readoutFile: "AlphaCAMM/readouts/AlphaCAMM.root"  # relative to the launch directory (parent of AlphaCAMM)
@@ -66,7 +66,7 @@ manager:
       simulation:
         rawToSignal:
           class: "TRestRawToDetectorSignalProcess"
-          sampling: 40ns
+          sampling: 20ns               # FEMDAQ clock: sca wck 0x2, 100 MHz / 2
           triggerStarts: 0
           gain: 1
           zeroSuppression: true
@@ -81,11 +81,12 @@ manager:
           class: "TRestDetectorSignalToHitsProcess"
           # timeProjection: effective drift velocity, tuned so that the length of the alphas does not
           # depend on their polar angle (isotropic sources). Each strip gives hits along its whole shaped
-          # pulse, a false Z extent: in the simulation the reconstruction needs 20 mm/us for its 21.7 mm/us
-          # (8 % less). Data: 12 mm/us in run 70, 14.5 mm/us in run 59 (~13 and ~15.7 corrected), about
-          # half of the Ar + 2% tables. intWindow: a multiple of the sampling (40 ns) with intWindow *
-          # driftVelocity (the Z step of the hits, 80 ns * 12 mm/us = 1 mm) about the strip pitch (0.96 mm)
-          # and below clusterDistance (3 mm). threshold: points of the signals over it give hits
+          # pulse, a false Z extent: 24 mm/us in runs 70 and 76 (195 V/cm, Ar + 2% tables 29.2 mm/us)
+          # and in their simulation (Geant4ToRaw.yaml, drift 29.8 mm/us), 29 mm/us in run 59; an analysis
+          # with sampling 40 ns (before 2026-12-23) needed half of them. intWindow: a multiple of the
+          # sampling (20 ns) with intWindow * driftVelocity (the Z step of the hits, 40 ns * 24 mm/us = 1
+          # mm) about the strip pitch (0.96 mm) and below clusterDistance (3 mm). threshold: points of the
+          # signals over it give hits
           method: "intWindow"
           intWindow: "${PARAM:intWindow}"
           threshold: "${PARAM:hitThreshold}"
@@ -121,7 +122,7 @@ manager:
           pointsOverThreshold: 7
         rawToSignal:
           class: "TRestRawToDetectorSignalProcess"
-          sampling: 40ns
+          sampling: 20ns               # FEMDAQ clock: sca wck 0x2, 100 MHz / 2
           triggerStarts: 0
           gain: 1
           zeroSuppression: false       # done by the DAQ: the points over threshold

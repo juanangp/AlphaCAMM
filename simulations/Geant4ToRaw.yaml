@@ -22,6 +22,7 @@ parameters:
                                        # macro-electrons with the charge of several above n (faster; with
                                        # 2000 the highest strip of the Po210 alphas is 8 % higher and the
                                        # residual of the line fit 11 % larger, the rest unchanged)
+  shapingTime: 200 ns                  # electronics response (signalShaping), tuned to the pulses of the data
   storeAll: true                       # every event of the chain, for the event display; false: only the raw
                                        # signals (smaller files: with maxHits 0 the hits of an alpha are
                                        # ~10 MB per event)
@@ -47,19 +48,20 @@ manager:
         instanceName: "AlphaCAMM_Readout"
         decodingName: "nominal_decoding"
 
-  # The gas, Ar + 1% iC4H10: its transport tables (ArIso.root of rest-common-transport) and the conditions
+  # The gas, Ar + 2% iC4H10: its transport tables (ArIso.root of rest-common-transport) and the conditions
   # of the detector (the tables are scaled with E/p to this pressure); charge: its charge response
-  # (ionisation, transport at the drift field and gain)
+  # (ionisation, transport at the drift field and gain). The 222Rn runs 70 and 76: 1070 mbar, drift 2000 V
+  # and mesh 245 V over 9 cm (195 V/cm)
   medium:
     class: "TRestDetectorMedium"
-    name: "Ar99_iC4H10_1"
+    name: "Ar98_iC4H10_2"
     mediumFile: "https://github.com/rest-for-physics-toolkit/rest-common-transport/releases/download/v1.0/ArIso.root"
-    pressure: 1 bar
+    pressure: 1.07 bar
     temperature: 293.15
     charge:
       wValue: 26.2 eV
       fanoFactor: 0.2
-      driftField: 140 V/cm
+      driftField: 195 V/cm
 
   pipeline:
     class: "TRestEventProcessManager"
@@ -108,20 +110,22 @@ manager:
     signalShaping:                     # electronics response in physical units, before the digitization
       class: "TRestDetectorSignalShapingProcess"
       shapingType: "shaperSin"
-      shapingTime: 200 ns              # tuned to the pulses of the data, with recoDriftVelocity (Analysis)
-                                       # (pulse height = gain * charge, independent of the sampling)
+      shapingTime: "${PARAM:shapingTime}"  # tuned to the pulses of the data, with recoDriftVelocity
+                                       # (Analysis); pulse height = gain * charge, independent of the
+                                       # sampling (the energy of the hits grows with the shaping time)
     signalToRaw:
       class: "TRestDetectorSignalToRawSignalProcess"
-      sampling: 40 ns                  # ADC sampling (512 points --> 20.48 us window, drift up to ~9 us)
+      sampling: 20 ns                  # FEMDAQ clock (sca wck 0x2: 100 MHz / 2), 512 points: 10.24 us
       nPoints: 512
       mode: "sample"                   # waveforms from signalShaping
       triggerMode: "firstDeposit"
-      triggerDelay: 4 us               # time of the trigger inside the window
-      gain:                            # to be adjusted to the pulse height of the data
-        select: "${PARAM:amplification}"
-        cases:
-          uniform: 50
-          fieldMap: 0.0288             # 50 / (gain x transparency of the response: 2157 x 0.805)
+      triggerDelay: 2.3 us             # time of the trigger inside the window: the first pulses at ~2.7 us
+                                       # (sample ~134), as in the data
+      gain:                            # run 76 at its start (74.8 ADC/keV, corrected with its gain map), with
+        select: "${PARAM:amplification}"   # shaping 200 ns and sampling 20 ns (71.1 ADC/keV with gain 11.6:
+        cases:                         # the hits are the points over hitThreshold)
+          uniform: 12.2
+          fieldMap: 0.0070             # 12.2 / (gain x transparency of the response: 2157 x 0.805)
       offset: 250
       observables: ["TriggerTime", "NSaturatedSignals"]
     addNoise:

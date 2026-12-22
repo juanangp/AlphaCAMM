@@ -55,7 +55,8 @@ restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample
     2>&1 | tee raw.log                                                    # R00001_RAW_Po210_sample_AlphaCAMM.root
 ```
 
-The drift of `Geant4ToRaw.yaml` is in the uniform `driftField` of the medium (140 V/cm). With the field of
+The drift of `Geant4ToRaw.yaml` is in the uniform `driftField` of the medium (Ar + 2% at 1.07 bar and 195
+V/cm, the 222Rn runs 70 and 76: 29.8 mm/us). With the field of
 the CST model of the setup with its field shaper (the map `AlphaCAMMFSefield.txt`, an ASCII export of 171 MB
 in the detector frame, is not in the repository), its drift response is computed once with restGarfield
 (Garfield++ AvalancheMC from a grid of start points in the gas to 0.1 mm above the readout) and used with
@@ -80,7 +81,8 @@ readout, drift time and spread, by start point): `restRoot` and
 `REST_Garfield_DrawDriftResponse("AlphaCAMM_drift.root")` (the layer at the cathode; a second argument, e.g.
 45, for another z).
 
-The map has 139.5 V/cm along the axis (the uniform drift: 140 V/cm, so the same `recoDriftVelocity`); the
+The map has 139.5 V/cm along the axis (drift 1500 V, the open-loop runs; the comparisons below with the
+uniform drift at 140 V/cm and Ar + 1%, the medium of `Geant4ToRaw.yaml` then); the
 conductors of the field shaper (rings at z = 30 and 60 mm, r = 174-183 mm) have the field 0 and stop the
 electrons. Compared event by event with the uniform drift (Rn222 in the gas, median by the true radius of
 the alpha start), the field pushes the reconstructed start outwards: +0.1 mm at r < 40 mm, +0.7 mm at 40-80,
@@ -109,20 +111,21 @@ transparency of 0.805 (the losses on the mesh), a mean gain of 2157 and theta 1.
 10 bins, 500 primaries each, applied in the pixel of each hit) has a transparency from 0.54-0.64 in the
 corners (the solid mesh around the holes) and 0.7-0.8 along the edges to 0.83-0.87 in the centre (+-0.02), and
 a gain flat within its statistics (rms of the factors of the bins 3.0 %, statistical 3.1 %). The energy of the
-hits is multiplied by the gain, so the `gain` of `signalToRaw` with the field map is 50 / (gain x
-transparency), to be computed again for another response. The operating voltage of AlphaCAMM needs its own
-export. With both field maps (Rn222 in the gas), the events with signal are those of the drift map alone
-(5649), the reconstructed energy of the alphas below r = 80 mm keeps its scale (within 0.1 %) and width (2.5
-%: at MeV the gain fluctuations are negligible, the width is that of the reconstruction), and the trigger is
-0.044 us later (the time from the boundary plane to the anode).
+hits is multiplied by the gain, so the `gain` of `signalToRaw` with the field map is 12.2 (the uniform one)
+/ (gain x transparency), to be computed again for another response. The operating voltage of AlphaCAMM needs
+its own export. With both field maps (Rn222 in the gas), the events with signal are those of the drift map
+alone (5649), the reconstructed energy of the alphas below r = 80 mm keeps its scale (within 0.1 %) and width
+(2.5 %: at MeV the gain fluctuations are negligible, the width is that of the reconstruction), and the
+trigger is 0.044 us later (the time from the boundary plane to the anode).
 
-Analysis and plots of the simulation and of the data (the FEMDAQ files of the DAQ):
+Analysis and plots of the simulation and of the data (a FEMDAQ file of the DAQ: restManager reads one file,
+no wildcards in `--i`; every file of the runs with `analysis/DataChain.sh`, see Data chain):
 
 ```bash
 restManager --c AlphaCAMM/analysis/Analysis.yaml --i R00001_RAW_Po210_sample_AlphaCAMM.root \
     --set input=simulation 2>&1 | tee ana.log                       # R00001_ANA_Po210_sample_AlphaCAMM.root
-restManager --c AlphaCAMM/analysis/Analysis.yaml --i "Run00052_OpenLoopRings_AlphaCAMM_Background_*.root" \
-    2>&1 | tee ana_data.log          # data: R00052_<subrun>_ANA_OpenLoopRings_AlphaCAMM_Background.root
+restManager --c AlphaCAMM/analysis/Analysis.yaml --i Run00052_OpenLoopRings_AlphaCAMM_Background_001.root \
+    2>&1 | tee ana_data.log                # data: R00052_001_ANA_OpenLoopRings_AlphaCAMM_Background.root
 restManager --c AlphaCAMM/analysis/plots/Plots.yaml --i R00001_ANA_Po210_sample_AlphaCAMM.root
 restManager --c AlphaCAMM/analysis/plots/CompareSim.yaml --i R00001_ANA_Po210_sample_AlphaCAMM.root   # simulation only
 ```
@@ -139,48 +142,65 @@ baseline). The simulation has whole signals
 with their baseline and noise: the analysis subtracts the baseline of each signal and keeps the points over
 its noise. Both continue with the same processes of the tracks.
 
-Tuned parameters, to be tuned together (a change of one needs the others again):
+Tuned parameters, to be tuned together (a change of one needs the others again), on the 222Rn run 76 (closed
+loop, 1070 mbar, 195 V/cm):
 
 | Parameter | Value | Where | Tuned with |
 |---|---|---|---|
-| `shapingTime` (shaperSin) | 200 ns | `signalShaping` of `simulations/Geant4ToRaw.yaml` | the pulses of the data |
-| `recoDriftVelocity` | 12 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; other runs in the table below) |
-| `intWindow` | 80 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
+| `sampling` | 20 ns | `rawToSignal` of `analysis/Analysis.yaml`, `signalToRaw` of `simulations/Geant4ToRaw.yaml` | the clock of the FEMDAQ (`sca wck 0x2`: 100 MHz / 2) |
+| `shapingTime` (shaperSin) | 200 ns | parameter of `simulations/Geant4ToRaw.yaml` (`signalShaping`) | width, rise time and peak delays of the strips of the vertical alphas |
+| `triggerDelay` | 2.3 us | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | first pulses at ~2.7 us (sample ~134), as in the data |
+| `gain` | 12.2 | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | 74.8 ADC/keV of the 222Rn line at the start of run 76 (energies corrected with its gain map) |
+| `recoDriftVelocity` | 24 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; other runs in the table below) |
+| `intWindow` | 40 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
 | `hitThreshold` | 100 ADC | parameter of `analysis/Analysis.yaml` (`signalToHits`) | 300 for the 241Am source runs: the strips at the source have slow tails (~3 us) that gave hits beyond the cathode |
 
 The reconstruction velocity is tuned so that the length of the alphas of an isotropic source does not depend
-on their polar angle. Each strip gives hits along its whole shaped pulse, a false extent in Z: the simulation
-(21.7 mm/us at 140 V/cm) needs 20 mm/us, 8 % less. The data need about half of the Ar + 2% tables: 12 mm/us in
-run 70 (closed loop, 195 V/cm) and 14.5 mm/us in run 59 (open loop, 139 V/cm), still to be understood (gas
-composition or field).
+on their polar angle. Each strip gives hits along its whole shaped pulse, a false extent in Z (~3-4 mm, the
+130-150 ns of the pulses over the threshold): 24 mm/us in runs 70 and 76 (closed loop, 195 V/cm) and in their
+simulation (drift 29.8 mm/us), 29 mm/us in run 59 (open loop, 139 V/cm). With a fit of the Z extent of the
+222Rn line against its XY extent, dZ = a * sqrt(R^2 - dXY^2) + b, the profiles of run 76 and of the
+simulation agree within 1 mm, and the time scale of the data is that of a drift of ~28 mm/us, 5 % below the
+Ar + 2% tables (29.2 mm/us). The clock of the FEMDAQ is 20 ns
+(`sca wck 0x2` in its configuration: 100 MHz / 2): the analysis had a sampling of 40 ns before 2026-12-23,
+with half these velocities and `intWindow` 80 ns (the same hits and Z; the times twice), which looked like a
+drift at half the velocity of the tables.
+
+Simulation (`Geant4ToRaw.yaml`) against run 76, vertical alphas (extent in XY < 12 mm), Rn222 up / Po218
+down / Po214 down (the last two from the cathode): strip width 26/32/40 samples against 25/27/36,
+`MaxPeakTimeDelay` 62/70/109 against 61/67/109, `MaxTrackSigmaZ` 10.2/11.4/16.7 mm against 10.0/10.7/16.4,
+length 37.7/41.3/57.5 mm against 37.7/39.2/55.9, 75.2/72.7/72.1 ADC/keV against 74.8/70.3/69.2. Still to be
+tuned: the strips per event (20/20/18 against 24/26/28: the transverse spread of the data is larger), the
+energy of the alphas from the cathode (3-4 % lower in the data) and the resolution (3.6-4.4 % against 4.9-8.6
+%, 68 % half widths: the data have the residuals of their gain map).
 
 Velocities of the 241Am runs (open loop, `hitThreshold` 300; field = (drift - mesh voltage) / 9 cm). The
 false extent in Z grows with the gain: at the same field, a higher mesh voltage gives a lower velocity (runs
 61-63), so these values hold for the reconstruction of `analysis/Analysis.yaml`, not as drift velocities of
 the gas. Runs 60-65 by the isotropy of the length (about 41 mm, the range of run 70); run 67 by the length of
 the tracks along the drift axis (|cos| > 0.98), that of run 64 (same field / pressure and gain) scaled by the
-pressure (1070/1250): 14 mm/us, the value of run 64, gives tracks 7 % too long, so the drift was slower than
+pressure (1070/1250): 28 mm/us, the value of run 64, gives tracks 7 % too long, so the drift was slower than
 the reduced field predicts (gas or real conditions, to be checked). Run 68 (Teflon sample, without
 the source, `hitThreshold` 100): the 222Rn emanated by the sample decays in the gas, isotropic, so the
 tracks along the drift axis (|cos| > 0.9) must have the length of those across it (|cos| < 0.2, about 37 mm,
-independent of the velocity), main line 3.5-5.5e5 ADC; the same method gives 12.2 mm/us in run 70, its 12
-mm/us. Run 60 with `hitThreshold` 100 cannot give it (10.6 mm/us, the slow tails of the strips at the source).
+independent of the velocity), main line 3.5-5.5e5 ADC; the same method gives 24.4 mm/us in run 70, its 24
+mm/us. Run 60 with `hitThreshold` 100 cannot give it (21.2 mm/us, the slow tails of the strips at the source).
 
 | Run | Mesh (V) | Drift (V) | Pressure (mbar) | Field (V/cm) | Peak (ADC) | `recoDriftVelocity` (mm/us) |
 |---|---|---|---|---|---|---|
-| 59 | 245 | 1500 | 1070 | 139 | 4.5e5 | 14.5 |
-| 60 | 245 | 1500 | 1070 | 139 | 3.7e5 | 15.0 |
-| 61 | 235 | 1500 | 1070 | 141 | 2.5e5 | 15.7 |
-| 62 | 250 | 1500 | 1070 | 139 | 4.3e5 | 14.5 |
-| 63 | 253 | 1500 | 1070 | 139 | 4.7e5 | 13.9 |
-| 64 | 245 | 1300 | 1070 | 117 | 3.5e5 | 13.9 |
-| 65 | 245 | 1100 | 1070 | 95 | 3.3e5 | 12.3 |
-| 67 | 253 | 1500 | 1250 | 139 | 3.5e5 | 12.9 |
-| 68 | 245 | 1500 | 1070 | 139 | 4.5e5 | 12.2 (`hitThreshold` 100) |
+| 59 | 245 | 1500 | 1070 | 139 | 4.5e5 | 29 |
+| 60 | 245 | 1500 | 1070 | 139 | 3.7e5 | 30 |
+| 61 | 235 | 1500 | 1070 | 141 | 2.5e5 | 31.4 |
+| 62 | 250 | 1500 | 1070 | 139 | 4.3e5 | 29 |
+| 63 | 253 | 1500 | 1070 | 139 | 4.7e5 | 27.8 |
+| 64 | 245 | 1300 | 1070 | 117 | 3.5e5 | 27.8 |
+| 65 | 245 | 1100 | 1070 | 95 | 3.3e5 | 24.6 |
+| 67 | 253 | 1500 | 1250 | 139 | 3.5e5 | 25.8 |
+| 68 | 245 | 1500 | 1070 | 139 | 4.5e5 | 24.4 (`hitThreshold` 100) |
 
 Runs 54-58 (open loop, before the 241Am runs) are analysed with the parameters of run 59 (`hitThreshold`
-300, 14.5 mm/us); runs 70-71 (closed loop, 222Rn) with the defaults of `analysis/Analysis.yaml`
-(`hitThreshold` 100, 12 mm/us). Runs 66 (almost empty) and 69 (test) are not analysed.
+300, 29 mm/us); runs 70-71 (closed loop, 222Rn) with the defaults of `analysis/Analysis.yaml`
+(`hitThreshold` 100, 24 mm/us). Runs 66 (almost empty) and 69 (test) are not analysed.
 
 Both pipelines store every event of the chain (`outputEventStorage` and `inputEventStorage`), for the event
 display; with `false` the files keep only the last event and are much smaller.
@@ -212,7 +232,7 @@ options to `Analysis.yaml`. The runs with other parameters (the table of velocit
 apart with `STEP=files`, then the datasets of all of them together; e.g. runs 54-59, 62 and 70-71:
 
 ```bash
-STEP=files ANALYSIS_OPTIONS="--set hitThreshold=300 --set recoDriftVelocity=14.5mm/us" \
+STEP=files ANALYSIS_OPTIONS="--set hitThreshold=300 --set recoDriftVelocity=29mm/us" \
     AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-59 62" 2>&1 | tee chain_54_59_62.log
 STEP=files AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "70-71" 2>&1 | tee chain_70_71.log
 STEP=datasets AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "54-59 62 70-71" 2>&1 \
