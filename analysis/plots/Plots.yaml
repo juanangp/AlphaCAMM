@@ -136,9 +136,13 @@ manager:
         scale: "binSize"
         timeDisplay: true
         histos:
+          - name: "All"
+            variables: [{name: "timeSeconds + 1e-9*timeNanoSecs", nBins: 100}]  # time with nanoseconds
+            lineColor: "black"
           - name: "Downwards"
             variables: [{name: "timeSeconds + 1e-9*timeNanoSecs", nBins: 100}]  # time with nanoseconds
             cuts: ["downwards"]
+            lineColor: "blue"
           - name: "Upwards"
             variables: [{name: "timeSeconds + 1e-9*timeNanoSecs", nBins: 100}]  # time with nanoseconds
             cuts: ["upwards"]
