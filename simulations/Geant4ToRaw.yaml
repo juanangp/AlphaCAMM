@@ -18,6 +18,13 @@ parameters:
   driftResponse: "AlphaCAMM_drift.root"
   amplification: "uniform"             # uniform (smearing) or fieldMap
   amplificationResponse: "AlphaCAMM_amplification.root"
+  maxHits: 0                           # electrons drifted per event (eDiff), 0: every electron; n > 0:
+                                       # macro-electrons with the charge of several above n (faster; with
+                                       # 2000 the highest strip of the Po210 alphas is 8 % higher and the
+                                       # residual of the line fit 11 % larger, the rest unchanged)
+  storeAll: true                       # every event of the chain, for the event display; false: only the raw
+                                       # signals (smaller files: with maxHits 0 the hits of an alpha are
+                                       # ~10 MB per event)
 
 manager:
   class: "TRestManager"
@@ -59,9 +66,8 @@ manager:
     name: "pipeline"
     verbose: "info"
     eventsToProcess: 0
-    outputEventStorage: true           # every event of the chain (hits, signals, raw signals), for the
-    inputEventStorage: false            # event display; with the Geant4 events of the input. false for both:
-                                       # only the raw signals (smaller files)
+    outputEventStorage: "${PARAM:storeAll}"
+    inputEventStorage: false           # true: with the Geant4 events of the input
     g4Ana:                             # the Geant4 truth, g4Ana_<selection>_<observable>
       class: "TRestGeant4AnalysisProcess"
       observables: ["all"]
@@ -78,7 +84,7 @@ manager:
     eDiff:                             # electrons on the readout plane at their arrival time
       class: "TRestDetectorHitsDriftProcess"
       select: "${PARAM:drift}"
-      maxHits: 2000
+      maxHits: "${PARAM:maxHits}"
       fluctuations: "fano"
       cases:
         uniform:                       # drift velocity and diffusion of the medium at driftField (legacy
