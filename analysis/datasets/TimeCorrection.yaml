@@ -1,7 +1,8 @@
 # Correction of the fall of the gain in time along a run (TRestDataSetTimeCorrection) of the dataset of the
 # run (DataSet.yaml, Dataset_Run<N>_Uncorrected.root): the position of the line of Rn222 (5.49 MeV, decays in
 # the gas) of the alphas towards the cathode, of any angle, in the fiducial region, in blocks of 2000 alphas
-# in time, and the energy of each event scaled to that of the first block, the start of the run:
+# in time, and the energy of each event scaled to that of the first block, the start of the run, with the
+# position at its time interpolated linearly between the blocks:
 # timeCorrection_Energy = tckLineAna_Energy * timeCorrection_Factor, in Dataset_Run<N>.root (../DataChain.sh,
 # step 2):
 #   restManager --c TimeCorrection.yaml --i Dataset_Run76_Uncorrected.root
@@ -46,3 +47,6 @@ manager:
       range: [100000, 1000000]  # ADC
       nBins: 900
       fitWindow: 1.5
+      # Between the mean times of the blocks: no steps where the gain changes fast within a block (run 70:
+      # -10 % in 1.9 h; run 77; the jump of run 74)
+      interpolation: "linear"
