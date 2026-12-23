@@ -339,11 +339,14 @@ the other projection (an alpha crosses regions of different gain). The energies 
 readout (ADC); the simulation has a uniform gain.
 
 The fall in time is corrected in the datasets of the Data chain (`analysis/datasets/TimeCorrection.yaml`,
-`TRestDataSetTimeCorrection`): the position of the line of Po218 of the vertical alphas from the Micromegas
-(as below) with their origin in r < 100 mm, a gaussian fit in blocks of 2000 alphas in time (in a window of
-+-1.5 sigma that follows the line, out of the tail of Rn222), and the energy of each event scaled with the
-block of its time to that of the first block, the start of the run: `timeCorrection_Energy` (and
-`timeCorrection_Factor`). The spectra of the blocks and the position against time (`drift`) are in
+`TRestDataSetTimeCorrection`): the position of the line of Rn222 (35-40 mm) of the alphas towards the cathode
+(`Downwards == -1`) of any angle (the gain map applied) with their origin in r < 100 mm, a gaussian fit in
+blocks of 2000 alphas in time (in a window of +-1.5 sigma that follows the line), and the energy of each
+event scaled with the block of its time to that of the first block, the start of the run:
+`timeCorrection_Energy` (and `timeCorrection_Factor`). Rn222 decays in the gas: one population. The
+downward alphas are not used (the Po218 from the cathode are 37-42 mm long and 4 % above Rn222), nor the
+lines of the surfaces (Po218 4.7 % lower from the cathode than from the Micromegas, in proportions that
+change along the run). The spectra of the blocks and the position against time (`drift`) are in
 `RESTDataSetStore/TRestDataSetTimeCorrection/timeCorrection` of `Dataset_Run<run>.root`; the log gives the
 range of the position relative to the first block. `analysis/plots/Plots.yaml` and
 `analysis/datasets/AlphaEvolution.C` keep `tckLineAna_Energy` (the evolution of the gain).
