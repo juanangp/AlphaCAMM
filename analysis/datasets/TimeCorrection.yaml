@@ -1,0 +1,44 @@
+# Correction of the fall of the gain in time along a run (TRestDataSetTimeCorrection) of the dataset of the
+# run (DataSet.yaml, Dataset_Run<N>_Uncorrected.root): the position of the line of Po218 (6.00 MeV) of the
+# vertical alphas from the Micromegas towards the cathode in the fiducial region, in blocks of 2000 alphas
+# in time, and the energy of each event scaled to that of the first block, the start of the run:
+# timeCorrection_Energy = tckLineAna_Energy * timeCorrection_Factor, in Dataset_Run<N>.root (../DataChain.sh,
+# step 2):
+#   restManager --c TimeCorrection.yaml --i Dataset_Run76_Uncorrected.root
+# The energy already has the gain map of the readout (trackGainMap, ../Analysis.yaml); the fall is the same
+# for every line and direction (README.md, Gain map). The spectrum of each block (with the fit) and the
+# position against time (drift) are in RESTDataSetStore/TRestDataSetTimeCorrection/timeCorrection of the
+# output, the positions in its metadata (restManager writes the range of the correction in its log).
+
+manager:
+  class: "TRestManager"
+  name: "manager"
+
+  # The vertical alphas from the Micromegas in the length window of Po218 (GainMapDataSets.yaml), with their
+  # origin in the fiducial region (r < 100 mm, ../plots/Plots.yaml)
+  po218:
+    class: "TRestCut"
+    conditions:
+      upwards: "tckLineAna_Downwards == -1"
+      vertical: "fabs(cos(tckLineAna_Angle)) > 0.9"
+      length: "tckLineAna_Length > 41 && tckLineAna_Length < 45.5"
+      fiducial: "tckLineAna_OriginX * tckLineAna_OriginX + tckLineAna_OriginY * tckLineAna_OriginY < 10000"
+
+  dataSetProcessing:
+    class: "TRestDataSetProcessManager"
+    inputFileName: "Dataset_Run76_Uncorrected.root"  # --i
+    inputFormat: "Dataset_[run]_Uncorrected.root"
+    outputFileName: "Dataset_[run].root"
+
+    # The window of the fit follows the line along the run (centred on the median of each block, then on the
+    # fit, +-1.5 sigma): the line moves by 12.5 % in run 76 and the gain changes between runs, and the tail
+    # of Rn222 (5.49 MeV) in the length window of Po218 pulls a fit of the whole range. Bins of 1000 ADC
+    # (the line of Po218 at ~4.5e5 ADC at the start of run 76, sigma ~6 %: ~80 bins in the window).
+    timeCorrection:
+      class: "TRestDataSetTimeCorrection"
+      observable: "tckLineAna_Energy"
+      cuts: ["po218"]
+      entriesPerBlock: 2000
+      range: [100000, 1000000]  # ADC
+      nBins: 900
+      fitWindow: 1.5

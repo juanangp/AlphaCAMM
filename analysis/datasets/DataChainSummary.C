@@ -15,7 +15,9 @@
 //   restRoot -l -b -q -e '.x <AlphaCAMM>/analysis/datasets/DataChainSummary.C+'
 // or the folder of the datasets and the runs (numbers separated by spaces) as arguments:
 //   restRoot -l -b -q -e '.x <AlphaCAMM>/analysis/datasets/DataChainSummary.C+(".", "49 51 52")'
-// The rates are per hour, over the time of the runs (the sum of the lengths of their files).
+// The rates are per hour, over the time of the runs (the sum of the lengths of their files). The energy is
+// timeCorrection_Energy, the gain corrected in time (TimeCorrection.yaml), in the runs that have it, and
+// tckLineAna_Energy in the others (the table says which); the cut of 1000 ADC is on tckLineAna_Energy.
 
 #include <ROOT/RDataFrame.hxx>
 #include <TAxis.h>
@@ -103,6 +105,7 @@ struct Run {
     size_t files = 0;
     double start = 0, end = 0, seconds = 0;
     long long events = 0, alphas = 0;
+    std::string energyColumn;  // timeCorrection_Energy, or tckLineAna_Energy without the correction
     std::array<Direction, 2> directions;
     std::unique_ptr<TH2D> lengthEnergy;  // all the alphas
 };
@@ -149,10 +152,12 @@ Run ReadRun(const std::string& fileName, int number) {
     const int timeBins = std::max(1, static_cast<int>(std::ceil((run.end - run.start) / binSeconds)));
 
     auto frame = dataSet.GetDataFrame();
+    run.energyColumn =
+        frame.HasColumn("timeCorrection_Energy") ? "timeCorrection_Energy" : "tckLineAna_Energy";
     auto all = frame.Count();
     auto alphas = frame.Filter(Alphas())
                       .Define("time", "double(timeSeconds)")
-                      .Define("energy", "double(tckLineAna_Energy)")
+                      .Define("energy", "double(" + run.energyColumn + ")")
                       .Define("length", "double(tckLineAna_Length)")
                       .Define("angle", "double(tckLineAna_Angle)")
                       .Define("x", "double(tckLineAna_OriginX)")
@@ -264,12 +269,14 @@ void DataChainSummary(const std::string& directory = ".", const std::string& run
                 "origin farther from the readout than the end (e.g. from the cathode), upwards: towards the\n"
                 "cathode. Rates per hour with their statistical error.\n\n",
                 kFiducialRadius, kMinEnergy);
-    std::printf("%5s  %-20s %-12s %5s  %-16s %7s %9s %7s  %-24s %-24s\n", "Run", "Tag", "Type", "Files",
-                "Start (UTC)", "Hours", "Events", "Alphas", "Downwards (N, rate/h)", "Upwards (N, rate/h)");
+    std::printf("%5s  %-20s %-12s %5s  %-16s %7s %9s %7s  %-24s %-24s %s\n", "Run", "Tag", "Type", "Files",
+                "Start (UTC)", "Hours", "Events", "Alphas", "Downwards (N, rate/h)", "Upwards (N, rate/h)",
+                "Energy");
     for (const auto& run : runs) {
-        std::printf("%5d  %-20s %-12s %5zu  %-16s %7.2f %9lld %7lld  %-24s %-24s\n", run.number,
+        std::printf("%5d  %-20s %-12s %5zu  %-16s %7.2f %9lld %7lld  %-24s %-24s %s\n", run.number,
                     run.tag.c_str(), run.type.c_str(), run.files, Date(run.start).c_str(), run.seconds / 3600,
-                    run.events, run.alphas, Cell(run.directions[0]).c_str(), Cell(run.directions[1]).c_str());
+                    run.events, run.alphas, Cell(run.directions[0]).c_str(), Cell(run.directions[1]).c_str(),
+                    run.energyColumn.c_str());
     }
 
     TCanvas canvas("canvas", "", 1600, 1000);

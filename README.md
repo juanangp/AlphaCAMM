@@ -226,9 +226,13 @@ DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 2>&
    in `<output dir>/<run>`. A file is marked as done (`<output>.done`) when its restManager ends without
    error and is skipped when the script is launched again (delete the `.done` to analyse it again). The
    logs are in `<output dir>/logs`.
-2. A dataset per run, `<output dir>/datasets/Dataset_Run<run>.root` (`analysis/datasets/DataSet.yaml`), and
-   the summary of the runs (`analysis/datasets/DataChainSummary.C`): the table in `logs/summary.log` and
-   `datasets/DataChainSummary.pdf`.
+2. A dataset per run, `<output dir>/datasets/Dataset_Run<run>_Uncorrected.root`
+   (`analysis/datasets/DataSet.yaml`), its gain corrected in time (`analysis/datasets/TimeCorrection.yaml`,
+   see Gain map) in `Dataset_Run<run>.root`, and the summary of the runs
+   (`analysis/datasets/DataChainSummary.C`, with the corrected energy): the table in `logs/summary.log` and
+   `datasets/DataChainSummary.pdf`. A run whose correction fails (e.g. without the line of Po218, log
+   `logs/timeCorrection_Run<run>.log`) has a copy of its dataset without it, and the summary takes its
+   `tckLineAna_Energy` (the last column of the table says which energy).
 
 `STEP=files` or `STEP=datasets` runs only one of the steps, `ANALYSIS_OPTIONS="--set threshold=20"` passes
 options to `Analysis.yaml`, `GAIN_MAP=<file>` another gain map (`analysis/gainmap/GainMap_Run76.root` by
@@ -333,6 +337,16 @@ the gain map of the readout (`TRestTrackGainMapProcess`, `gainMap`): the calibra
 position relative to that of the whole readout, the missing coordinate of each strip from the main track of
 the other projection (an alpha crosses regions of different gain). The energies keep the scale of the whole
 readout (ADC); the simulation has a uniform gain.
+
+The fall in time is corrected in the datasets of the Data chain (`analysis/datasets/TimeCorrection.yaml`,
+`TRestDataSetTimeCorrection`): the position of the line of Po218 of the vertical alphas from the Micromegas
+(as below) with their origin in r < 100 mm, a gaussian fit in blocks of 2000 alphas in time (in a window of
++-1.5 sigma that follows the line, out of the tail of Rn222), and the energy of each event scaled with the
+block of its time to that of the first block, the start of the run: `timeCorrection_Energy` (and
+`timeCorrection_Factor`). The spectra of the blocks and the position against time (`drift`) are in
+`RESTDataSetStore/TRestDataSetTimeCorrection/timeCorrection` of `Dataset_Run<run>.root`; the log gives the
+range of the position relative to the first block. `analysis/plots/Plots.yaml` and
+`analysis/datasets/AlphaEvolution.C` keep `tckLineAna_Energy` (the evolution of the gain).
 
 `analysis/gainmap/GainMap_Run76.root` is the map of the 222Rn run 76 (closed loop, 3.3e6 events): segments of
 15 mm, calibrated with the vertical alphas (|cos| > 0.9) from the Micromegas towards the cathode

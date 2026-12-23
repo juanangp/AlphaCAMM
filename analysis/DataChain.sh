@@ -5,8 +5,10 @@
 #      (<output dir>/<run>), several files at a time; a file already processed is skipped (a marker
 #      <output>.done is written when its restManager ends without error), so the script can be launched again
 #      after a stop;
-#   2. a dataset per run (datasets/DataSet.yaml, Dataset_Run<run>.root in <output dir>/datasets), then the
-#      summary of the runs (datasets/DataChainSummary.C: alphas from the cathode side and from the readout
+#   2. a dataset per run (datasets/DataSet.yaml, Dataset_Run<run>_Uncorrected.root in <output dir>/datasets),
+#      the fall of the gain in time corrected (datasets/TimeCorrection.yaml, Dataset_Run<run>.root with
+#      timeCorrection_Energy; without it, a copy of the dataset, if the correction fails), then the summary
+#      of the runs (datasets/DataChainSummary.C: alphas from the cathode side and from the readout
 #      side, their rates, spectra, origins and rates in time; table in logs/summary.log,
 #      DataChainSummary.pdf).
 # Usage, from any folder (rest-for-physics-toolkit set up, e.g. source <install>/thisREST.sh):
@@ -172,13 +174,22 @@ if [ "$step" = "all" ] || [ "$step" = "files" ]; then
     wait
 fi
 
-# Step 2: a dataset per run, then the summary of the runs
+# Step 2: a dataset per run, its gain corrected in time, then the summary of the runs
 if [ "$step" = "all" ] || [ "$step" = "datasets" ]; then
     changeTo "$outputDir/datasets" || exit 1
     for run in $runs; do
+        uncorrected=Dataset_Run${run}_Uncorrected.root
         macro="REST_GenerateDataSet(\"$config/datasets/DataSet.yaml\", \"dataSet\","
-        macro+=" \"Dataset_Run$run.root\", \"$outputDir/$run/R*_ANA_*.root\")"
+        macro+=" \"$uncorrected\", \"$outputDir/$run/R*_ANA_*.root\")"
         execute "$logs/dataset_Run$run.log" 0 restRoot -l -b -q -e "$macro"
+        # Dataset_Run<run>.root (the tag of inputFormat in TimeCorrection.yaml); without the correction (e.g.
+        # a run without the line of Po218) the summary takes tckLineAna_Energy
+        if ! execute "$logs/timeCorrection_Run$run.log" 0 \
+            restManager --c "$config/datasets/TimeCorrection.yaml" --i "$uncorrected"; then
+            echo "FAILED time correction of the run $run (log $logs/timeCorrection_Run$run.log):" \
+                "Dataset_Run$run.root without it"
+            cp "$uncorrected" "Dataset_Run$run.root"
+        fi
     done
     # Summary of the runs: table and DataChainSummary.pdf (datasets/DataChainSummary.C)
     execute "$logs/summary.log" 0 restRoot -l -b -q -e \
