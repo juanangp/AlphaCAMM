@@ -331,12 +331,13 @@ length, angle, length against energy).
 ## Gain map
 
 The energy resolution of the data is dominated by the gain of the Micromegas: +-20 % between regions of the
-readout (a step of 20 % from Y = -6 to +6 mm), and in run 76 a fall of 12.5 % along the run (time constant
-23.9 h, the same for every line). `analysis/Analysis.yaml` corrects the energy of each hit of the data with
-the gain map of the readout (`TRestTrackGainMapProcess`, `gainMap`): the calibration of the segment at its
-position relative to that of the whole readout, the missing coordinate of each strip from the main track of
-the other projection (an alpha crosses regions of different gain). The energies keep the scale of the whole
-readout (ADC); the simulation has a uniform gain.
+readout (a step of 20 % from Y = -6 to +6 mm), and in run 76 a fall of 17 % in the 67 h of the run (the line
+of Rn222; 12.5 % with a time constant of 23.9 h fitted on the line of Po218, see below).
+`analysis/Analysis.yaml` corrects the energy of each hit of the data with the gain map of the readout
+(`TRestTrackGainMapProcess`, `gainMap`): the calibration of the segment at its position relative to that of
+the whole readout, the missing coordinate of each strip from the main track of the other projection (an alpha
+crosses regions of different gain). The energies keep the scale of the whole readout (ADC); the simulation has
+a uniform gain.
 
 The fall in time is corrected in the datasets of the Data chain (`analysis/datasets/TimeCorrection.yaml`,
 `TRestDataSetTimeCorrection`): the position of the line of Rn222 (35-40 mm) of the alphas towards the cathode
@@ -350,6 +351,31 @@ proportions that change along the run). The spectra of the blocks and the positi
 in `RESTDataSetStore/TRestDataSetTimeCorrection/timeCorrection` of `Dataset_Run<run>.root`; the log gives the
 range of the position relative to the first block. `analysis/plots/Plots.yaml` and
 `analysis/datasets/AlphaEvolution.C` keep `tckLineAna_Energy` (the evolution of the gain).
+
+Results (2026-12-24, the gain map applied; 68 % half widths of the vertical alphas, whole runs, before ->
+after the correction; the range of the position of the line relative to the first block):
+
+| Run | Blocks | Position | Rn222 up | Po218 up | Po214 up | Po218 down | Po214 down |
+|---|---|---|---|---|---|---|---|
+| 70 | 5 | 0.90-1 | 6.9 -> 5.6 % | 7.3 -> 6.8 % | 7.4 -> 7.1 % | 9.2 -> 8.9 % | 11.8 -> 12.0 % |
+| 71 | 6 | 0.95-1 | 5.2 -> 5.0 % | 7.4 -> 7.0 % | 5.6 -> 5.0 % | 7.9 -> 7.5 % | 10.2 -> 10.1 % |
+| 72 | 3 | 0.94-1 | 5.2 -> 4.7 % | 5.9 -> 4.8 % | 7.2 -> 5.9 % | 7.4 -> 7.3 % | 9.2 -> 8.6 % |
+| 73 | 1 | - | (10 alphas) | 10.1 % | 12.0 % | 9.4 % | 10.3 % |
+| 74 | 24 | 0.86-1.20 | 12.9 -> 11.9 % | 16.4 -> 12.6 % | 12.8 -> 12.7 % | 13.7 -> 12.9 % | 13.3 -> 12.9 % |
+| 76 | 188 | 0.83-1 | 7.1 -> 4.9 % | 8.2 -> 7.0 % | 8.0 -> 6.5 % | 8.5 -> 7.1 % | 9.4 -> 8.5 % |
+| 77 | 4 | 1-1.09 | 5.6 -> 4.4 % | 7.5 -> 7.4 % | 6.5 -> 6.0 % | 7.3 -> 6.6 % | 7.6 -> 7.1 % |
+
+In run 76 the corrected median of Rn222 is flat within 0.5 % over the 67 h (12 bins of 5.6 h), for every
+angle: the tracks with |cos| < 0.5 are 6 % below the vertical ones, but by the same amount all along the run.
+Open:
+
+- Po218 rises by 2.2-2.7 % over run 76 relative to Rn222, in both directions, and Po214 does not: an effect of
+  the Po218 line (surfaces, or the tracks taken by its length window), not of the gain.
+- Run 74 (zeolite) stays at 12-13 % after the correction: a very low rate in its first 14 h (one block), then
+  a jump of the gain of 20 %; the map of run 76 may not hold for it. In run 73 there is too little Rn222 for
+  more than one block (no correction).
+- Before the mean time of the first block (and after that of the last) the position is constant: in a run
+  whose gain falls fast at the start (run 70: -10 % in 1.9 h) the first minutes stay 1.3 % high.
 
 `analysis/gainmap/GainMap_Run76.root` is the map of the 222Rn run 76 (closed loop, 3.3e6 events): segments of
 15 mm, calibrated with the vertical alphas (|cos| > 0.9) from the Micromegas towards the cathode
