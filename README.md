@@ -153,6 +153,7 @@ loop, 1070 mbar, 195 V/cm):
 | `shapingTime` (shaperSin) | 200 ns | parameter of `simulations/Geant4ToRaw.yaml` (`signalShaping`) | width, rise time and peak delays of the strips of the vertical alphas |
 | `triggerDelay` | 2.3 us | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | first pulses at ~2.7 us (sample ~134), as in the data |
 | `gain` | 12.2 | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | 74.8 ADC/keV of the 222Rn line at the start of run 76 (energies corrected with its gain map) |
+| `constantTerm` | 8 % FWHM | parameter of `simulations/Geant4ToRaw.yaml` (`smearing`, amplification uniform) | width of the 222Rn line towards the cathode with \|cos\| > 0.5 (data corrected with the gain map and in time; see below) |
 | `recoDriftVelocity` | 24 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; other runs in the table below) |
 | `intWindow` | 40 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
 | `gainMap` | `analysis/gainmap/GainMap_Run76.root` | parameter of `analysis/Analysis.yaml` (`trackGainMap`, data only) | the vertical alphas of run 76 (see Gain map) |
@@ -173,9 +174,20 @@ Simulation (`Geant4ToRaw.yaml`) against run 76, vertical alphas (extent in XY < 
 down / Po214 down (the last two from the cathode): strip width 26/32/40 samples against 25/27/36,
 `MaxPeakTimeDelay` 62/70/109 against 61/67/109, `MaxTrackSigmaZ` 10.2/11.4/16.7 mm against 10.0/10.7/16.4,
 length 37.7/41.3/57.5 mm against 37.7/39.2/55.9, 75.2/72.7/72.1 ADC/keV against 74.8/70.3/69.2. Still to be
-tuned: the strips per event (20/20/18 against 24/26/28: the transverse spread of the data is larger), the
-energy of the alphas from the cathode (3-4 % lower in the data) and the resolution (3.6-4.4 % against 4.9-8.6
-%, 68 % half widths: the data have the residuals of their gain map).
+tuned: the strips per event (20/20/18 against 24/26/28: the transverse spread of the data is larger) and the
+energy of the alphas from the cathode (3-4 % lower in the data).
+
+The resolution of the smearing (20 % FWHM at 6 keV) is 0.66 % at 5.5 MeV: without more, the simulated widths
+are those of the reconstruction (68 % half widths of the 222Rn line towards the cathode, origin in r < 100 mm:
+2.7/3.1/3.4 % for |cos| > 0.9 / 0.5-0.9 / < 0.5). The residuals of the gain map and of the time correction of
+the data are a resolution independent of the energy, `constantTerm`, added in quadrature. The 68 % widths do
+not add in quadrature (a narrow core with tails), so it is tuned with a scan (200000 decays of 222Rn, a line
+fitted to the width against the term): 8 % FWHM gives 4.6/5.0/5.5 % against 4.7/5.1/6.5 % in run 76 (the
+gain map and the linear time correction applied), and 5.1 % against 4.9 % for the vertical alphas (extent in
+XY < 12 mm). The horizontal alphas (|cos| < 0.5) would need ~11 % (and their median is 6 % below the vertical
+in the data, 3.6 % in the simulation): an effect of the angle not modelled. The lines of the cathode are
+also wider in the data (Po218/Po214 down 7.1/8.5 % against 6.3/5.7 % already with 9.4 %): the surface, not
+the gain.
 
 Velocities of the 241Am runs (open loop, `hitThreshold` 300; field = (drift - mesh voltage) / 9 cm). The
 false extent in Z grows with the gain: at the same field, a higher mesh voltage gives a lower velocity (runs

@@ -18,6 +18,9 @@ parameters:
   driftResponse: "AlphaCAMM_drift.root"
   amplification: "uniform"             # uniform (smearing) or fieldMap
   amplificationResponse: "AlphaCAMM_amplification.root"
+  constantTerm: 8                      # FWHM % of the resolution independent of the energy (amplification
+                                       # uniform): the residuals of the gain map and of the time correction
+                                       # of the data (Rn222 up of run 76, |cos| > 0.5)
   maxHits: 0                           # electrons drifted per event (eDiff), 0: every electron; n > 0:
                                        # macro-electrons with the charge of several above n (faster; with
                                        # 2000 the highest strip of the Po210 alphas is 8 % higher and the
@@ -100,6 +103,7 @@ manager:
           class: "TRestDetectorHitsSmearingProcess"
           energyReference: 6 keV
           resolutionReference: 20      # FWHM %
+          constantTerm: "${PARAM:constantTerm}"   # 20 % at 6 keV is 0.66 % at 5.5 MeV
           subtractFano: true           # eDiff already applies the Fano fluctuations
         fieldMap:                      # each electron amplified with the transparency of the mesh and a gain
           class: "TRestDetectorAvalancheProcess"   # of the response; the energy multiplied by the gain
