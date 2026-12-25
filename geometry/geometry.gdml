@@ -1,3 +1,13 @@
+<materials>
+    <!-- The gas at gasPressure (bar, dimensions.xml): Argon2%Isobutane1bar of the materials scaled, as its
+         other pressures (25 C) -->
+    <material name="Argon2%IsobutaneGas" state="gas">
+        <D unit="kg/m3" value="1.62615*gasPressure"/>
+        <T unit="K" value="298.15"/>
+        <fraction n="1" ref="Argon2%Isobutane1bar"/>
+    </material>
+</materials>
+
 <solids>
     <box name="WorldSolid" x="world_size" y="world_size" z="world_size" lunit="mm"/>
 
@@ -24,7 +34,7 @@
     <!-- {{{ Volumes definition (material and solid assignment) -->
 
     <volume name="gasVolume">
-        <materialref ref="Argon2%Isobutane1bar"/>
+        <materialref ref="Argon2%IsobutaneGas"/>
         <solidref ref="gasSolid"/>
     </volume>
 

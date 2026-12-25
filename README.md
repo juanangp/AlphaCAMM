@@ -58,7 +58,8 @@ restManager --c AlphaCAMM/simulations/Geant4ToRaw.yaml --i Run00001_Po210_sample
 ```
 
 The drift of `Geant4ToRaw.yaml` is in the uniform `driftField` of the medium (Ar + 2% at 1.07 bar and 195
-V/cm, the 222Rn runs 70 and 76: 29.8 mm/us). With the field of
+V/cm, the 222Rn runs 70 and 76), with the transverse diffusion and the velocity of run 76 (`transDiff` 0.074
+sqrt(cm) and `driftVelocity` 28 mm/us; those of the medium 0.0675 and 29.8). With the field of
 the CST model of the setup with its field shaper (the map `AlphaCAMMFSefield.txt`, an ASCII export of 171 MB
 in the detector frame, is not in the repository), its drift response is computed once with restGarfield
 (Garfield++ AvalancheMC from a grid of start points in the gas to 0.1 mm above the readout) and used with
@@ -113,7 +114,7 @@ transparency of 0.805 (the losses on the mesh), a mean gain of 2157 and theta 1.
 10 bins, 500 primaries each, applied in the pixel of each hit) has a transparency from 0.54-0.64 in the
 corners (the solid mesh around the holes) and 0.7-0.8 along the edges to 0.83-0.87 in the centre (+-0.02), and
 a gain flat within its statistics (rms of the factors of the bins 3.0 %, statistical 3.1 %). The energy of the
-hits is multiplied by the gain, so the `gain` of `signalToRaw` with the field map is 12.2 (the uniform one)
+hits is multiplied by the gain, so the `gain` of `signalToRaw` with the field map is 11.8 (the uniform one)
 / (gain x transparency), to be computed again for another response. The operating voltage of AlphaCAMM needs
 its own export. With both field maps (Rn222 in the gas), the events with signal are those of the drift map
 alone (5649), the reconstructed energy of the alphas below r = 80 mm keeps its scale (within 0.1 %) and width
@@ -140,9 +141,11 @@ few points before and after them), the others are 0, and its baseline (~200-250 
 channel) is not subtracted. With `input=femdaq` the analysis subtracts the first point of each signal (the
 baseline) from its other points (`TRestRawZeroSupressionToRawProcess`), recovers the saturated pulses and
 keeps the points over `threshold` (50 ADC, `--set threshold=...`: the DAQ cuts the pulses ~50 ADC over the
-baseline). The simulation has whole signals
-with their baseline and noise: the analysis subtracts the baseline of each signal and keeps the points over
-its noise. Both continue with the same processes of the tracks.
+baseline). The simulation has whole signals with their baseline and noise: the analysis subtracts a constant
+baseline from each signal (`TRestRawBaseLineCorrectionProcess` over the whole signal, as the pedestal of the
+DAQ) and keeps the points over the same `threshold`. The legacy cut of the simulation (the points over a
+number of sigmas of the noise of each signal) kept only the strips over ~24 sigmas (~400 ADC): narrower
+tracks, fewer strips and less energy than the data. Both continue with the same processes of the tracks.
 
 Tuned parameters, to be tuned together (a change of one needs the others again), on the 222Rn run 76 (closed
 loop, 1070 mbar, 195 V/cm):
@@ -152,8 +155,11 @@ loop, 1070 mbar, 195 V/cm):
 | `sampling` | 20 ns | `rawToSignal` of `analysis/Analysis.yaml`, `signalToRaw` of `simulations/Geant4ToRaw.yaml` | the clock of the FEMDAQ (`sca wck 0x2`: 100 MHz / 2) |
 | `shapingTime` (shaperSin) | 200 ns | parameter of `simulations/Geant4ToRaw.yaml` (`signalShaping`) | width, rise time and peak delays of the strips of the vertical alphas |
 | `triggerDelay` | 2.3 us | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | first pulses at ~2.7 us (sample ~134), as in the data |
-| `gain` | 12.2 | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | 74.8 ADC/keV of the 222Rn line at the start of run 76 (energies corrected with its gain map) |
-| `constantTerm` | 8 % FWHM | parameter of `simulations/Geant4ToRaw.yaml` (`smearing`, amplification uniform) | width of the 222Rn line towards the cathode with \|cos\| > 0.5 (data corrected with the gain map and in time; see below) |
+| `gasPressure` | 1.07 bar | parameter of `simulations/Simulation.yaml`, constant of `geometry/dimensions.xml` (density of the gas of `geometry.gdml`) | the pressure of the run (the range of the alphas: the lengths of the inclined tracks) |
+| `driftVelocity` | 28 mm/us | parameter of `simulations/Geant4ToRaw.yaml` (`eDiff`, drift uniform) | length of the vertical alphas with the `recoDriftVelocity` of the data (the time scale of run 76, see below) |
+| `transDiff` | 0.074 sqrt(cm) | parameter of `simulations/Geant4ToRaw.yaml` (`eDiff`, drift uniform) | transverse width of the vertical alphas (Rn222 up, Po218 lines at Z ~33 and ~59 mm) |
+| `gain` | 11.8 | `signalToRaw` of `simulations/Geant4ToRaw.yaml` | 74.8 ADC/keV of the 222Rn line at the start of run 76 (energies corrected with its gain map) |
+| `constantTerm` | 10.5 % FWHM | parameter of `simulations/Geant4ToRaw.yaml` (`smearing`, amplification uniform) | width of the 222Rn line towards the cathode with \|cos\| > 0.5 and of the vertical ones (data corrected with the gain map and in time; see below) |
 | `recoDriftVelocity` | 24 mm/us | parameter of `analysis/Analysis.yaml` (`timeProjection`) | length of the alphas independent of the polar angle (run 70; other runs in the table below) |
 | `intWindow` | 40 ns | parameter of `analysis/Analysis.yaml` (`signalToHits`) | Z step of the hits (`intWindow` * `recoDriftVelocity` = 1 mm) about the strip pitch (0.96 mm), below `clusterDistance` (3 mm) |
 | `gainMap` | `analysis/gainmap/GainMap_Run76.root` | parameter of `analysis/Analysis.yaml` (`trackGainMap`, data only) | the vertical alphas of run 76 (see Gain map) |
@@ -162,32 +168,39 @@ loop, 1070 mbar, 195 V/cm):
 The reconstruction velocity is tuned so that the length of the alphas of an isotropic source does not depend
 on their polar angle. Each strip gives hits along its whole shaped pulse, a false extent in Z (~3-4 mm, the
 130-150 ns of the pulses over the threshold): 24 mm/us in runs 70 and 76 (closed loop, 195 V/cm) and in their
-simulation (drift 29.8 mm/us), 29 mm/us in run 59 (open loop, 139 V/cm). With a fit of the Z extent of the
-222Rn line against its XY extent, dZ = a * sqrt(R^2 - dXY^2) + b, the profiles of run 76 and of the
-simulation agree within 1 mm, and the time scale of the data is that of a drift of ~28 mm/us, 5 % below the
-Ar + 2% tables (29.2 mm/us). The clock of the FEMDAQ is 20 ns
+simulation, 29 mm/us in run 59 (open loop, 139 V/cm). With a fit of the Z extent of the 222Rn line against its
+XY extent, dZ = a * sqrt(R^2 - dXY^2) + b, the time scale of the data is that of a drift of ~28 mm/us, 5 %
+below the Ar + 2% tables (29.2 mm/us; 29.8 in the medium): the `driftVelocity` of the simulation. With the
+gas of the simulation at 1 bar (the range of the alphas 7 % longer) the drift of the medium gave the same
+lengths of the vertical alphas, and the inclined ones were 2 mm longer than in the data. The clock of the
+FEMDAQ is 20 ns
 (`sca wck 0x2` in its configuration: 100 MHz / 2): the analysis had a sampling of 40 ns before 2026-12-23,
 with half these velocities and `intWindow` 80 ns (the same hits and Z; the times twice), which looked like a
 drift at half the velocity of the tables.
 
-Simulation (`Geant4ToRaw.yaml`) against run 76, vertical alphas (extent in XY < 12 mm), Rn222 up / Po218
-down / Po214 down (the last two from the cathode): strip width 26/32/40 samples against 25/27/36,
-`MaxPeakTimeDelay` 62/70/109 against 61/67/109, `MaxTrackSigmaZ` 10.2/11.4/16.7 mm against 10.0/10.7/16.4,
-length 37.7/41.3/57.5 mm against 37.7/39.2/55.9, 75.2/72.7/72.1 ADC/keV against 74.8/70.3/69.2. Still to be
-tuned: the strips per event (20/20/18 against 24/26/28: the transverse spread of the data is larger) and the
-energy of the alphas from the cathode (3-4 % lower in the data).
+Simulation (`Geant4ToRaw.yaml`) against run 76 (the data without the 15-18 % of events whose pulses start
+before the baseline window of `rawAna`), vertical alphas (extent in XY < 12 mm), Rn222 up / Po218 down / Po214
+down (the last two from the cathode): `MaxPeakTimeDelay` 60/69/107 against 63/69/107, `MaxTrackSigmaZ`
+10.2/11.6/17.0 mm against 10.0/10.7/16.1, length 37.1/40.7/56.8 mm against 37.6/39.2/55.0, energy relative to
+the 222Rn line 1.004/0.976 against 0.942/0.931 (74.5 ADC/keV against 74.8 at the start of the run). Median
+length of the 222Rn line up against \|cos\| 1 / 0.8 / 0.6 / 0.4 / 0.15: 37.4/38.3/39.1/39.6/39.8 mm against
+38.0/38.6/39.6/40.2/39.9. Transverse width (mean sigma of the main tracks XZ and YZ) of the 222Rn line up
+with an extent in XY < 5 / 8 mm: 1.68/1.89 mm against 1.70/1.94, and Po218 at Z ~33 / ~59 mm 1.72/~2.0
+against 1.76/1.98. Not tuned: the strips per event with a maximum over 100 ADC (19.7/21.6 against 18.6/20.8:
+with the width of the data, ~1 strip more, not a diffusion), the strip width of `rawAna` (29/36/41 samples
+against 25/27/36; not comparable: the simulation measured with the legacy thresholds, the data after the cut
+of the DAQ) and the energy of the alphas from the cathode (4-5 % lower in the data).
 
 The resolution of the smearing (20 % FWHM at 6 keV) is 0.66 % at 5.5 MeV: without more, the simulated widths
-are those of the reconstruction (68 % half widths of the 222Rn line towards the cathode, origin in r < 100 mm:
-2.7/3.1/3.4 % for |cos| > 0.9 / 0.5-0.9 / < 0.5). The residuals of the gain map and of the time correction of
-the data are a resolution independent of the energy, `constantTerm`, added in quadrature. The 68 % widths do
-not add in quadrature (a narrow core with tails), so it is tuned with a scan (200000 decays of 222Rn, a line
-fitted to the width against the term): 8 % FWHM gives 4.6/5.0/5.5 % against 4.7/5.1/6.5 % in run 76 (the
-gain map and the linear time correction applied), and 5.1 % against 4.9 % for the vertical alphas (extent in
-XY < 12 mm). The horizontal alphas (|cos| < 0.5) would need ~11 % (and their median is 6 % below the vertical
-in the data, 3.6 % in the simulation): an effect of the angle not modelled. The lines of the cathode are
-also wider in the data (Po218/Po214 down 7.1/8.5 % against 6.3/5.7 % already with 9.4 %): the surface, not
-the gain.
+are those of the reconstruction. The residuals of the gain map and of the time correction of the data are a
+resolution independent of the energy, `constantTerm`, added in quadrature. The 68 % widths do not add in
+quadrature (a narrow core with tails), so it is tuned with a scan (200000 decays of 222Rn; 68 % half widths of
+the 222Rn line towards the cathode, origin in r < 100 mm, for |cos| > 0.9 / 0.5-0.9 and the vertical alphas,
+extent in XY < 12 mm): 8 / 10 / 11 / 12 % FWHM give 3.6/3.8/4.1, 4.4/4.8/4.9, 5.2/5.3/5.4 and 5.4/5.7/5.7 %
+against 4.7/5.1/4.9 % in run 76 (the gain map and the linear time correction applied): 10.5 % (4.8/5.0/5.3 %).
+The horizontal alphas (|cos| < 0.5: 5.3 % against 6.5 %; their median is 6 % below the vertical in the data,
+0.7 % above in the simulation) are an effect of the angle not modelled. The lines of the cathode are also
+wider in the data (Po218/Po214 down 7.1/8.5 % against 5.0/5.8 %): the surface, not the gain.
 
 Velocities of the 241Am runs (open loop, `hitThreshold` 300; field = (drift - mesh voltage) / 9 cm). The
 false extent in Z grows with the gain: at the same field, a higher mesh voltage gives a lower velocity (runs
@@ -379,15 +392,17 @@ after the correction; the range of the position of the line relative to the firs
 
 In run 76 the corrected median of Rn222 is flat within 0.5 % over the 67 h (12 bins of 5.6 h), for every
 angle: the tracks with |cos| < 0.5 are 6 % below the vertical ones, but by the same amount all along the run.
-Open:
+Limits, not corrected:
 
 - Po218 rises by 2.2-2.7 % over run 76 relative to Rn222, in both directions, and Po214 does not: an effect of
-  the Po218 line (surfaces, or the tracks taken by its length window), not of the gain.
-- Run 74 (zeolite) stays at 12-13 % after the correction: a very low rate in its first 14 h (one block), then
-  a jump of the gain of 20 %; the map of run 76 may not hold for it. In run 73 there is too little Rn222 for
-  more than one block (no correction).
-- Before the mean time of the first block (and after that of the last) the position is constant: in a run
-  whose gain falls fast at the start (run 70: -10 % in 1.9 h) the first minutes stay 1.3 % high.
+  the Po218 line (surfaces, or the tracks taken by its length window), not of the gain; its line is too close
+  to that of Rn222 to separate them better.
+- Run 74 (zeolite) stays at 12-13 % after the correction: the gas degrades very fast (a very low rate in its
+  first 14 h, one block, then a jump of the gain of 20 %). In run 73 there is too little Rn222 for more than
+  one block (no correction).
+- Before the mean time of the first block (and after that of the last) the position is constant, not
+  extrapolated: in a run whose gain falls fast at the start (run 70: -10 % in 1.9 h) the first minutes stay
+  1.3 % high.
 
 `analysis/gainmap/GainMap_Run76.root` is the map of the 222Rn run 76 (closed loop, 3.3e6 events): segments of
 15 mm, calibrated with the vertical alphas (|cos| > 0.9) from the Micromegas towards the cathode

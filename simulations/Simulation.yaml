@@ -23,6 +23,8 @@
 parameters:
   isotope: "Po210"
   source: "sample"
+  gasPressure: 1.07                    # bar, the density of the gas (constant of ../geometry/dimensions.xml;
+                                       # the medium of Geant4ToRaw.yaml has its own pressure)
 
 g4Manager:
   class: "TRestGeant4Manager"

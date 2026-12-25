@@ -9,6 +9,7 @@
 	<constant name="VesselRadius" value="193" />
 	<constant name="VesselLength" value="110" />
 	<constant name="gas_length" value="90" />
+	<constant name="gasPressure" value="1.07" />   <!-- bar, the 222Rn runs 70 and 76 (1070 mbar) -->
 
     	<constant name="readout_thickness" value="1"/>
         <constant name="readout_size" value="250"/>

@@ -18,9 +18,15 @@ parameters:
   driftResponse: "AlphaCAMM_drift.root"
   amplification: "uniform"             # uniform (smearing) or fieldMap
   amplificationResponse: "AlphaCAMM_amplification.root"
-  constantTerm: 8                      # FWHM % of the resolution independent of the energy (amplification
+  constantTerm: 10.5                   # FWHM % of the resolution independent of the energy (amplification
                                        # uniform): the residuals of the gain map and of the time correction
-                                       # of the data (Rn222 up of run 76, |cos| > 0.5)
+                                       # of the data (Rn222 up of run 76, |cos| > 0.5 and vertical)
+  transDiff: 0.074                     # transverse diffusion (sqrt(cm), drift uniform): the track widths of
+                                       # run 76 (Rn222 up, Po218 lines at Z ~33 and ~59 mm); negative: that
+                                       # of the medium (0.0675 for Ar + 2% at 195 V/cm and 1.07 bar)
+  driftVelocity: 28 mm/us              # drift uniform: the time scale of run 76 (the Z extent of the tracks
+                                       # against their XY extent; the vertical alphas as long as in the data
+                                       # with the same recoDriftVelocity); negative: that of the medium (29.8)
   maxHits: 0                           # electrons drifted per event (eDiff), 0: every electron; n > 0:
                                        # macro-electrons with the charge of several above n (faster; with
                                        # 2000 the highest strip of the Po210 alphas is 8 % higher and the
@@ -92,8 +98,10 @@ manager:
       maxHits: "${PARAM:maxHits}"
       fluctuations: "fano"
       cases:
-        uniform:                       # drift velocity and diffusion of the medium at driftField (legacy
-          responseFile: ""             # value 33.4 mm/us)
+        uniform:                       # diffusion of the medium at driftField (legacy drift velocity 33.4
+          responseFile: ""             # mm/us), transDiff and driftVelocity tuned to run 76
+          transDiff: "${PARAM:transDiff}"
+          driftVelocity: "${PARAM:driftVelocity}"
         fieldMap:                      # survival, displacement and time from the drift response in the CST
           responseFile: "${PARAM:driftResponse}"   # field (hits out of its grid removed)
     amplification:
@@ -126,10 +134,10 @@ manager:
       triggerDelay: 2.3 us             # time of the trigger inside the window: the first pulses at ~2.7 us
                                        # (sample ~134), as in the data
       gain:                            # run 76 at its start (74.8 ADC/keV, corrected with its gain map), with
-        select: "${PARAM:amplification}"   # shaping 200 ns and sampling 20 ns (71.1 ADC/keV with gain 11.6:
-        cases:                         # the hits are the points over hitThreshold)
-          uniform: 12.2
-          fieldMap: 0.0070             # 12.2 / (gain x transparency of the response: 2157 x 0.805)
+        select: "${PARAM:amplification}"   # shaping 200 ns, sampling 20 ns and the threshold of the DAQ in
+        cases:                         # the analysis (74.5 ADC/keV, gas at 1.07 bar)
+          uniform: 11.8
+          fieldMap: 0.0068             # 11.8 / (gain x transparency of the response: 2157 x 0.805)
       offset: 250
       observables: ["TriggerTime", "NSaturatedSignals"]
     addNoise:

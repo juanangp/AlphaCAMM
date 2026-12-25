@@ -12,8 +12,10 @@
 # points before and after), the others 0, and the baseline (~200-250 ADC, of each channel) is not subtracted.
 # zeroSuppression subtracts the first point of each signal (its baseline) from its points that are not 0, and
 # rawToSignal keeps the points over `threshold` (ADC, 50: the DAQ cuts the pulses ~50 ADC over the baseline).
-# The simulation has whole signals with their baseline and noise: rawToSignal subtracts the baseline of each
-# signal and keeps the points over its noise.
+# The simulation has whole signals with their baseline and noise: baseLineCorrection subtracts a constant
+# baseline from each signal (the pedestal of the DAQ) and rawToSignal keeps the points over the same
+# `threshold`. The legacy zero suppression (points over 5 sigmas of the noise, a signal when their standard
+# deviation is over 7 sigmas) cut the strips under ~24 sigmas (~400 ADC), which the DAQ keeps.
 # Reconstruction: --set recoDriftVelocity=... --set intWindow=... --set hitThreshold=... (see signalToHits and
 # timeProjection). The data: the energy of each hit corrected with the gain map of the readout, gainMap
 # (gainmap/GainMap_Run76.root by default, --set gainMap=<file>; trackGainMap); the simulation has a uniform
@@ -23,7 +25,7 @@ parameters:
   input: "femdaq"
   recoDriftVelocity: 24 mm/us           # run 70 (closed loop, 195 V/cm); run 59 (open loop, 139 V/cm): 29
   intWindow: 40 ns
-  threshold: 50                         # ADC over the baseline, data only
+  threshold: 50                         # ADC over the baseline (the cut of the DAQ; also the simulation)
   hitThreshold: 100                     # 300 for the 241Am source: slow tails of the strips at the source
   readoutFile: "AlphaCAMM/readouts/AlphaCAMM.root"  # relative to the launch directory (parent of AlphaCAMM)
   gainMap: "AlphaCAMM/analysis/gainmap/GainMap_Run76.root"  # data only, relative to the launch directory
@@ -67,17 +69,16 @@ manager:
                                        # tracks of the last process (smaller files)
     cases:
       simulation:
+        baseLineCorrection:            # a constant baseline per signal (the window is the whole signal)
+          class: "TRestRawBaseLineCorrectionProcess"
+          smoothingWindow: 512
         rawToSignal:
           class: "TRestRawToDetectorSignalProcess"
           sampling: 20ns               # FEMDAQ clock: sca wck 0x2, 100 MHz / 2
           triggerStarts: 0
           gain: 1
-          zeroSuppression: true
-          baselineRange: [1, 80]
-          integralRange: [81, 512]
-          pointsThreshold: 5
-          signalThreshold: 7
-          pointsOverThreshold: 7
+          zeroSuppression: false       # the points over threshold, as the DAQ
+          threshold: "${PARAM:threshold}"
           observables:
             - "NSignalsRejected"
         signalToHits: &signalToHits
