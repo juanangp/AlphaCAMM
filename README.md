@@ -255,7 +255,8 @@ DRY_RUN=1 AlphaCAMM/analysis/DataChain.sh <data dir> <output dir> "49 51-52" 2>&
    (`analysis/datasets/DataSet.yaml`), its gain corrected in time (`analysis/datasets/TimeCorrection.yaml`,
    see Gain map) in `Dataset_Run<run>.root`, and the summary of the runs
    (`analysis/datasets/DataChainSummary.C`, with the corrected energy): the table in `logs/summary.log` and
-   `datasets/DataChainSummary.pdf`. A run whose correction fails (e.g. without the line of Po218, log
+   `datasets/DataChainSummary.pdf`. A run whose dataset fails (log `logs/dataset_Run<run>.log`) is left out
+   of the summary. A run whose correction fails (e.g. without the line of Rn222, log
    `logs/timeCorrection_Run<run>.log`) has a copy of its dataset without it, and the summary takes its
    `tckLineAna_Energy` (the last column of the table says which energy).
 
@@ -423,8 +424,8 @@ gain map: before 2026-12-23, with sampling 40 ns, the same hits and tracks):
 ```bash
 set -o pipefail
 gm=<path>/AlphaCAMM/analysis/gainmap
-restRoot -l -b -q -e "REST_GenerateDataSet(\"$gm/GainMapDataSets.yaml\", \"lines\",
-    \"Dataset_Run76_Lines.root\", \"Dataset_Run76.root\")" 2>&1 | tee dataset_lines.log &&
+restManager --c $gm/GainMapDataSets.yaml --set sample=lines --i Dataset_Run76.root \
+    --o Dataset_Run76_Lines.root 2>&1 | tee dataset_lines.log &&
 restManager --c $gm/GainMap.yaml --o $gm/GainMap_Run76.root 2>&1 | tee gainmap.log    # and GainMap_Run76.pdf
 ```
 

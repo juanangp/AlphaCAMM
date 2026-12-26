@@ -1,7 +1,8 @@
 # Datasets of the gain map of run 76 (README.md, Gain map), generated from the dataset of the run
-# (../datasets/DataSet.yaml, all the subruns, analysed without gain map) with REST_GenerateDataSet:
-#   restRoot -l -b -q -e 'REST_GenerateDataSet("GainMapDataSets.yaml", "lines",
-#                        "Dataset_Run76_Lines.root", "Dataset_Run76.root")'
+# (../datasets/DataSet.yaml, all the subruns, analysed without gain map) by restManager, --i the dataset of
+# the run, --o the dataset written and the parameter sample (lines or all):
+#   restManager --c GainMapDataSets.yaml --set sample=lines --i Dataset_Run76.root \
+#       --o Dataset_Run76_Lines.root
 #   lines: the reference of the gain map. The vertical alphas from the Micromegas towards the cathode
 #          (Downwards -1 in the detector frame, |cos| > 0.9), whose energy is deposited near a point of the
 #          readout, of the three lines separated by their length: Rn222 (5.49 MeV, decays in the gas), Po218
@@ -15,40 +16,45 @@
 # h, 0.6 % rms; the same fall for every line and direction), referred to the start of the run; meanX, meanY,
 # the centre of the track.
 
-# The vertical alphas from the Micromegas in the length windows of the three lines (Rn222 35-40 mm, Po218
-# 41-45.5 mm, Po214 55-61 mm). A cut of the origin and end in one segment instead of the angle keeps fewer
-# tracks (25k against 63k for 20 mm) and gives a wider line.
-lineSelection:
-  class: "TRestCut"
-  conditions:
-    upwards: "tckLineAna_Downwards == -1"
-    vertical: "fabs(cos(tckLineAna_Angle)) > 0.9"
-    length: "(tckLineAna_Length > 35 && tckLineAna_Length < 40) ||
-             (tckLineAna_Length > 41 && tckLineAna_Length < 45.5) ||
-             (tckLineAna_Length > 55 && tckLineAna_Length < 61)"
+parameters:
+  sample: "lines"
 
-lines:
-  class: "TRestDataSet"
-  filePattern: "Dataset_Run76.root"  # replaced by the fourth argument of the macro
-  observables: ["tckLineAna_Downwards", "tckLineAna_Angle", "tckLineAna_Length", "tckLineAna_Energy",
-                "tckLineAna_OriginX", "tckLineAna_OriginY", "tckLineAna_EndX", "tckLineAna_EndY"]
-  cuts: ["lineSelection"]
-  columns:
-    hours: "(timeSeconds - 1797595600) / 3600."
-    energyT: "tckLineAna_Energy / (1 - 0.12506 * (1 - exp(-hours / 23.864)))"
-    meanX: "0.5 * (tckLineAna_OriginX + tckLineAna_EndX)"
-    meanY: "0.5 * (tckLineAna_OriginY + tckLineAna_EndY)"
-    lineEnergy: "tckLineAna_Length < 40.5 ? 5490. : tckLineAna_Length < 50 ? 6000. : 7690."
-    alphaEnergy: "energyT * 5490. / lineEnergy"
-  outputFileName: "Dataset_Run76_Lines.root"  # replaced by the third argument of the macro
+manager:
+  class: "TRestManager"
+  name: "manager"
 
-all:
-  class: "TRestDataSet"
-  filePattern: "Dataset_Run76.root"
-  columns:
-    hours: "(timeSeconds - 1797595600) / 3600."
-    energyT: "tckLineAna_Energy / (1 - 0.12506 * (1 - exp(-hours / 23.864)))"
-    meanX: "0.5 * (tckLineAna_OriginX + tckLineAna_EndX)"
-    meanY: "0.5 * (tckLineAna_OriginY + tckLineAna_EndY)"
-    alphaEnergy: "energyT"
-  outputFileName: "Dataset_Run76_All.root"
+  # The vertical alphas from the Micromegas in the length windows of the three lines (Rn222 35-40 mm, Po218
+  # 41-45.5 mm, Po214 55-61 mm). A cut of the origin and end in one segment instead of the angle keeps fewer
+  # tracks (25k against 63k for 20 mm) and gives a wider line.
+  lineSelection:
+    class: "TRestCut"
+    conditions:
+      upwards: "tckLineAna_Downwards == -1"
+      vertical: "fabs(cos(tckLineAna_Angle)) > 0.9"
+      length: "(tckLineAna_Length > 35 && tckLineAna_Length < 40) ||
+               (tckLineAna_Length > 41 && tckLineAna_Length < 45.5) ||
+               (tckLineAna_Length > 55 && tckLineAna_Length < 61)"
+
+  dataSet:
+    class: "TRestDataSet"
+    filePattern: "Dataset_Run76.root"  # --i
+    # The columns of both samples, those of each one after them
+    columns:
+      hours: "(timeSeconds - 1797595600) / 3600."
+      energyT: "tckLineAna_Energy / (1 - 0.12506 * (1 - exp(-hours / 23.864)))"
+      meanX: "0.5 * (tckLineAna_OriginX + tckLineAna_EndX)"
+      meanY: "0.5 * (tckLineAna_OriginY + tckLineAna_EndY)"
+    select: "${PARAM:sample}"
+    cases:
+      lines:
+        observables: ["tckLineAna_Downwards", "tckLineAna_Angle", "tckLineAna_Length", "tckLineAna_Energy",
+                      "tckLineAna_OriginX", "tckLineAna_OriginY", "tckLineAna_EndX", "tckLineAna_EndY"]
+        cuts: ["lineSelection"]
+        outputFileName: "Dataset_Run76_Lines.root"  # --o
+        columns:
+          lineEnergy: "tckLineAna_Length < 40.5 ? 5490. : tckLineAna_Length < 50 ? 6000. : 7690."
+          alphaEnergy: "energyT * 5490. / lineEnergy"
+      all:
+        outputFileName: "Dataset_Run76_All.root"  # --o
+        columns:
+          alphaEnergy: "energyT"

@@ -177,13 +177,18 @@ fi
 # Step 2: a dataset per run, its gain corrected in time, then the summary of the runs
 if [ "$step" = "all" ] || [ "$step" = "datasets" ]; then
     changeTo "$outputDir/datasets" || exit 1
+    datasetRuns=""
     for run in $runs; do
         uncorrected=Dataset_Run${run}_Uncorrected.root
-        macro="REST_GenerateDataSet(\"$config/datasets/DataSet.yaml\", \"dataSet\","
-        macro+=" \"$uncorrected\", \"$outputDir/$run/R*_ANA_*.root\")"
-        execute "$logs/dataset_Run$run.log" 0 restRoot -l -b -q -e "$macro"
+        # Without its dataset the run is left out, also of the summary (not taken from an older dataset)
+        if ! execute "$logs/dataset_Run$run.log" 0 restManager --c "$config/datasets/DataSet.yaml" \
+            --i "$outputDir/$run/R*_ANA_*.root" --o "$uncorrected"; then
+            echo "FAILED dataset of the run $run (log $logs/dataset_Run$run.log): left out of the summary"
+            continue
+        fi
+        datasetRuns+="$run "
         # Dataset_Run<run>.root (the tag of inputFormat in TimeCorrection.yaml); without the correction (e.g.
-        # a run without the line of Po218) the summary takes tckLineAna_Energy
+        # a run without the line of Rn222) the summary takes tckLineAna_Energy
         if ! execute "$logs/timeCorrection_Run$run.log" 0 \
             restManager --c "$config/datasets/TimeCorrection.yaml" --i "$uncorrected"; then
             echo "FAILED time correction of the run $run (log $logs/timeCorrection_Run$run.log):" \
@@ -191,8 +196,12 @@ if [ "$step" = "all" ] || [ "$step" = "datasets" ]; then
             cp "$uncorrected" "Dataset_Run$run.root"
         fi
     done
+    if [ -z "$datasetRuns" ]; then
+        echo "No dataset of the runs $runs"
+        exit 1
+    fi
     # Summary of the runs: table and DataChainSummary.pdf (datasets/DataChainSummary.C)
     execute "$logs/summary.log" 0 restRoot -l -b -q -e \
-        ".x $config/datasets/DataChainSummary.C+(\".\", \"${runs% }\")"
+        ".x $config/datasets/DataChainSummary.C+(\".\", \"${datasetRuns% }\")"
     [ "$dryRun" = "1" ] || echo "Datasets and DataChainSummary.pdf in $outputDir/datasets"
 fi
